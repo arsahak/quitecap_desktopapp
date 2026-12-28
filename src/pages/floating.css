@@ -1,0 +1,53 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: transparent; user-select: none;
+  font: 500 13px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #f2f3f5; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: default; }
+button:focus-visible { outline: 2px solid #7db4ff; outline-offset: 1px; }
+
+/* area selection */
+.overlay { cursor: crosshair; background: rgba(10, 12, 16, 0.38); }
+.overlay.selecting { background: transparent; }
+#box { position: absolute; display: none; box-shadow: 0 0 0 100vmax rgba(10, 12, 16, 0.45); outline: 1.5px solid #fff; }
+#box.adjustable { cursor: move; }
+#size { position: absolute; padding: 4px 8px; border-radius: 6px; background: #15171c; font-variant-numeric: tabular-nums;
+  white-space: nowrap; pointer-events: none; }
+#hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 12px 18px; border-radius: 10px;
+  background: #15171c; text-align: center; pointer-events: none; }
+#hint small { display: block; margin-top: 4px; font-weight: 400; color: #a9afbb; }
+.handle { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #fff; border: 2px solid #15171c; }
+#actions { position: absolute; display: none; gap: 6px; padding: 6px; border-radius: 10px; background: #15171c; cursor: default; }
+#actions button { padding: 7px 14px; border-radius: 6px; background: #2b2f38; }
+#actions button:hover { background: #393e49; }
+#actions button.primary { background: #e5484d; }
+#actions button.primary:hover { background: #f05a5f; }
+
+/* countdown */
+.countdown { display: grid; place-items: center; }
+#count { width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; background: rgba(21, 23, 28, 0.9);
+  font-size: 88px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* control bar */
+.bar { padding: 2px; }
+#bar { height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 14px; border-radius: 12px; background: #15171c;
+  border: 1px solid #353a45; -webkit-app-region: drag; }
+#bar button { -webkit-app-region: no-drag; height: 32px; min-width: 32px; padding: 0 8px; border-radius: 7px; display: grid; place-items: center; }
+#bar button:hover { background: #2b2f38; }
+#bar button.stop { background: #e5484d; padding: 0 12px; }
+#bar button.stop:hover { background: #f05a5f; }
+#dot { width: 9px; height: 9px; border-radius: 50%; background: #e5484d; }
+.paused #dot { background: #a9afbb; }
+#time { flex: 1; padding-left: 6px; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* frame around the recorded area */
+.frame { border: 2px dashed #e5484d; }
+
+/* webcam bubble */
+#cam { position: absolute; inset: 0; overflow: hidden; background: #22262e; -webkit-app-region: drag; border-radius: 0; }
+#cam.circle { border-radius: 50%; }
+#cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+#cam p { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
+#tools { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; border-radius: 8px;
+  background: #15171c; opacity: 0; -webkit-app-region: no-drag; }
+body:hover #tools, #tools:focus-within { opacity: 1; }
+#tools button { width: 28px; height: 26px; border-radius: 5px; }
+#tools button:hover { background: #2b2f38; }

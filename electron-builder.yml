@@ -1,0 +1,36 @@
+appId: com.quitecapture.desktop
+productName: QuiteCapture
+directories:
+  output: release
+  buildResources: build
+files:
+  - electron/**
+  - dist/**
+  - package.json
+extraResources:
+  - from: vendor/ffmpeg/${os}-${arch}
+    to: ffmpeg
+mac:
+  category: public.app-category.video
+  icon: build/icon.png
+  target: dmg
+  minimumSystemVersion: '13.0'
+  # "-" signs for this computer only. Replace with a Developer ID to give the app to other people.
+  identity: '-'
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Records your voice when you turn the microphone on.
+    NSCameraUsageDescription: Adds your webcam to recordings when you turn it on.
+    NSAudioCaptureUsageDescription: Records the sound playing on this Mac when you turn system sound on.
+    NSScreenCaptureUsageDescription: Takes screenshots and records the screen when you ask it to.
+win:
+  icon: build/icon.png
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+toolsets:
+  nsis: 1.2.1 # the default one needs Rosetta when building on an Apple silicon Mac

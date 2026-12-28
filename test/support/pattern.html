@@ -1,0 +1,12 @@
+<!doctype html><style>
+body{margin:0;background:#303030;overflow:hidden}div{position:absolute;width:320px;height:180px}
+#a{left:0;top:0;background:#f00}#b{right:0;top:0;background:#0f0}#c{left:0;bottom:0;background:#00f}#d{right:0;bottom:0;background:#ff0}
+#flash{left:480px;top:270px;background:#000}#move{width:20px;height:20px;top:300px;background:#fff}
+</style><div id=a></div><div id=b></div><div id=c></div><div id=d></div><div id=flash></div><div id=move></div>
+<script>
+const ac=new AudioContext(),g=ac.createGain(),o=ac.createOscillator();o.frequency.value=1000;g.gain.value=0;o.connect(g).connect(ac.destination);o.start()
+const f=document.getElementById('flash'),m=document.getElementById('move')
+let on=false
+function tick(){const t=performance.now(),v=t%1000<200;if(v!==on){on=v;g.gain.value=v?.5:0;f.style.background=v?'#fff':'#000'}m.style.left=(t/5%1200)+'px';requestAnimationFrame(tick)}
+tick()
+</script>
