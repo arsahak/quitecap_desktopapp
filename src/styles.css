@@ -21,6 +21,7 @@
   --on-accent: light-dark(#ffffff, #0e1320);
   --tint: light-dark(#eaf0ff, #263150);
   --tint-text: light-dark(#2857c8, #b7cbff);
+  --note: light-dark(#23262f, #3b3f4a); /* messages and tooltips, always with white text */
   --red: #d63b42;
   --red-hover: #c43138;
   --edge: 0 0 0 0.5px light-dark(rgb(24 34 64 / 0.07), rgb(255 255 255 / 0.05)), 0 1px 3px light-dark(rgb(24 34 64 / 0.08), rgb(0 0 0 / 0.25));
@@ -48,20 +49,29 @@ h2 { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
 
 /* ---- frame and menu ---- */
 .app { height: 100%; overflow: clip; display: grid; grid-template: minmax(0, 1fr) / var(--menu) minmax(0, 1fr); -webkit-app-region: drag; }
-.sidebar { padding: 18px 12px 14px; display: flex; flex-direction: column; }
+.sidebar { z-index: 5; padding: 18px 12px 14px; display: flex; flex-direction: column; }
 .mac .sidebar { padding-top: 50px; }
-.brand, .menu button, .theme { display: flex; align-items: center; gap: 12px; padding: 0 12px; white-space: nowrap; }
+.brand, .menu button, .account button { display: flex; align-items: center; gap: 12px; padding: 0 12px; white-space: nowrap; }
 .brand { height: 28px; margin: 0 0 18px -2px; gap: 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .logo-dot { fill: var(--red); }
 .menu { --row: 38px; --step: 40px; position: relative; display: grid; gap: 2px; -webkit-app-region: no-drag; }
-.menu button, .theme { position: relative; height: 38px; border-radius: 11px; font-weight: 500; color: var(--muted); }
-.menu button:hover:not(:disabled) { color: var(--text); }
-.menu button.on { color: var(--text); }
+.menu button, .account button { position: relative; height: 38px; border-radius: 11px; font-weight: 500; color: var(--muted); }
+.menu button:hover:not(:disabled), .menu button.on, .theme:hover { color: var(--text); }
 .menu button.on svg { color: var(--accent); }
-.menu button:disabled:not(.on) { opacity: 0.45; }
+.menu button:disabled:not(.on), .signin:disabled { opacity: 0.45; }
 .menu::before { content: ''; position: absolute; inset: 0 0 auto; height: var(--row); border-radius: 11px; background: var(--lift); box-shadow: var(--edge); translate: 0 calc(var(--i) * var(--step)); transition: translate 0.34s var(--out); }
-.theme { margin-top: auto; -webkit-app-region: no-drag; }
-.theme input { margin-left: auto; }
+.account { margin-top: auto; display: flex; gap: 4px; -webkit-app-region: no-drag; }
+.account .signin { flex-grow: 1; background: var(--tint); color: var(--tint-text); }
+.account .signin:hover { background: color-mix(in srgb, var(--tint), var(--accent) 10%); }
+.account .signin:disabled { background: none; color: var(--muted); }
+.account .theme { padding: 0 9px; }
+.theme svg { animation: turn 0.42s var(--out); }
+@keyframes turn { from { opacity: 0; rotate: -80deg; scale: 0.6; } }
+/* The name of an icon without its text, shown while the mouse rests on it. */
+.sidebar .label { position: absolute; left: calc(100% + 12px); padding: 6px 11px; border-radius: 9px; background: var(--note); color: #fff; font-size: 13px; font-weight: 500; line-height: 1.4;
+  opacity: 0; translate: -4px 0; pointer-events: none; transition: opacity 0.15s, translate 0.2s var(--out); }
+.sidebar button:hover .label, .sidebar button:focus-visible .label { opacity: 1; translate: 0; transition-delay: 0.45s; }
+@media (width > 860px) { .sidebar .label:not(.theme *) { all: unset; } }
 
 main { container: main / inline-size; position: relative; min-width: 0; min-height: 0; margin: 8px 8px 8px 0; border-radius: 16px; background: var(--bg); box-shadow: var(--edge); overflow: clip; }
 .page { --gutter: max(var(--margin), calc((100cqw - var(--content)) / 2)); height: 100%; display: flex; flex-direction: column; -webkit-app-region: no-drag; }
@@ -308,7 +318,7 @@ input[role='switch']:checked::after { translate: 14px; }
 
 /* ---- messages ---- */
 .toast { position: fixed; left: calc(var(--menu) + (100vw - var(--menu) - 8px) / 2); bottom: 104px; translate: -50% 0; width: max-content; max-width: min(540px, calc(100vw - var(--menu) - 48px)); display: flex; align-items: center; gap: 16px; -webkit-app-region: no-drag;
-  padding: 12px 18px; border-radius: 14px; background: #23262f; color: #fff; box-shadow: 0 12px 32px -8px rgb(12 18 38 / 0.45); z-index: 10; }
+  padding: 12px 18px; border-radius: 14px; background: var(--note); color: #fff; box-shadow: 0 12px 32px -8px rgb(12 18 38 / 0.45); z-index: 10; }
 .app:has(.controls) .toast { bottom: 148px; }
 .app:has(.status) .toast { bottom: 44px; }
 .toast span { overflow-wrap: anywhere; }
@@ -319,7 +329,7 @@ input[role='switch']:checked::after { translate: 14px; }
 
 /* ---- motion ---- */
 button, select, .link { transition: background-color 0.14s, color 0.14s, box-shadow 0.14s, opacity 0.14s, scale 0.22s var(--out); }
-.btn:active, .icon:active, .shortcut:active { scale: 0.965; }
+.btn:active, .icon:active, .shortcut:active, .account button:active { scale: 0.965; }
 .tabs button:active, .menu button:active { scale: 0.98; }
 .items .open:active, .windows button:active { scale: 0.985; }
 input[role='switch'] { transition: background-color 0.2s; }
@@ -343,15 +353,11 @@ input[role='switch']::after { transition: translate 0.28s var(--out); }
 /* Below this the menu becomes a rail of icons; each label turns into a tooltip. */
 @media (max-width: 860px) {
   :root { --menu: 72px; --margin: 22px; }
-  .sidebar { padding-inline: 14px; z-index: 5; }
-  .menu button, .brand, .theme { padding: 0; justify-content: center; }
+  .sidebar { padding-inline: 14px; }
+  .menu button, .brand, .account button { padding: 0; justify-content: center; }
+  .account { flex-direction: column-reverse; }
   .mac .sidebar { padding-top: 46px; }
   .brand .label { display: none; }
-  .sidebar .label { position: absolute; left: calc(100% + 12px); padding: 6px 11px; border-radius: 9px; background: #23262f; color: #fff; font-size: 13px; font-weight: 500; line-height: 1.4;
-    opacity: 0; translate: -4px 0; pointer-events: none; transition: opacity 0.15s, translate 0.2s var(--out); }
-  .menu button:hover .label, .menu button:focus-visible .label, .theme:hover .label { opacity: 1; translate: 0; transition-delay: 0.45s; }
-  .theme svg { display: none; }
-  .theme input { margin: 0; }
 }
 
 /* The page itself is narrow, whatever the menu is doing. */

@@ -82,7 +82,7 @@ describe('safety', { concurrency: 2 }, () => {
     }
   })
 
-  test('starts in light mode, and the dark mode switch is remembered', async () => {
+  test('starts in light mode, and the theme chosen with the icon is remembered', async () => {
     const look = (t) => t.main.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color].join(' '))
     const light = 'rgb(243, 245, 249) rgb(27, 31, 42)'
     const dark = 'rgb(16, 17, 20) rgb(240, 241, 244)'
@@ -92,7 +92,7 @@ describe('safety', { concurrency: 2 }, () => {
       assert.equal(await look(first), light)
       assert.equal(await first.main.evaluate(() => document.activeElement.tagName), 'BODY', 'nothing is focused at the start')
       if (shots) await first.main.screenshot({ path: `${shots}/light.png` })
-      await first.main.getByRole('switch', { name: 'Dark mode' }).click()
+      await first.main.getByRole('button', { name: 'Dark mode' }).click()
       await first.until(async () => (await look(first)) === dark, 3000, 'dark colours')
       if (shots) await first.main.screenshot({ path: `${shots}/dark.png` })
       await first.open('Settings')
@@ -103,8 +103,11 @@ describe('safety', { concurrency: 2 }, () => {
     const second = await launch({ dir: first.dir })
     try {
       assert.equal(await look(second), dark)
-      await second.main.getByRole('switch', { name: 'Dark mode' }).click()
+      await second.main.getByRole('button', { name: 'Light mode' }).click()
       await second.until(async () => (await look(second)) === light, 3000, 'light colours')
+      await second.main.getByRole('button', { name: 'Dark mode' }).waitFor()
+      await second.main.getByRole('button', { name: 'Sign in' }).click()
+      await second.main.getByRole('status').getByText('works without an account').waitFor()
       assert.deepEqual([...first.errors, ...second.errors], [])
     } finally {
       await second.app.close()
@@ -133,6 +136,8 @@ describe('safety', { concurrency: 2 }, () => {
         await t.app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/index.html')).setContentSize(...size), [width, height])
         await t.until(() => t.main.evaluate((w) => innerWidth === w, width), 3000, `width ${width}`)
         assert.equal(await t.main.evaluate(() => document.querySelector('.sidebar').offsetWidth), menu)
+        const squeezed = await t.main.evaluate(() => [...document.querySelectorAll('.sidebar button')].filter((e) => e.offsetHeight !== 38 || e.getBoundingClientRect().bottom > innerHeight).map((e) => e.textContent))
+        assert.deepEqual(squeezed, [], `the menu at ${width} × ${height}`)
         for (const view of ['Video', 'Screenshot', 'Voice', 'Settings', 'Library', 'editor']) {
           if (view === 'editor') await t.main.locator('.items .open').first().click()
           else await t.open(view)

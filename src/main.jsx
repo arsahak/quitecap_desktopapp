@@ -144,6 +144,7 @@ function App() {
     const change = document.startViewTransition(() => flushSync(() => void update({ theme: next })))
     change.ready.catch(() => {}) // skipped, for example by switching back quickly
   }
+  const dark = theme === 'dark'
   const common = { settings, update, info, fail, toast: setToast }
   const recording = state.state === 'recording' || state.state === 'paused'
   const saving = state.state === 'saving'
@@ -173,10 +174,14 @@ function App() {
             </button>
           ))}
         </div>
-        <label className="theme">
-          <Icon name="moon" /><span className="label">Dark mode</span>
-          <input type="checkbox" role="switch" checked={theme === 'dark'} onChange={(e) => setTheme(e.target.checked ? 'dark' : 'light')} />
-        </label>
+        <div className="account">
+          <button className="signin" disabled={busy} onClick={() => setToast({ type: 'ok', text: 'Sign in is not available yet. Everything works without an account.' })}>
+            <Icon name="user" /><span className="label">Sign in</span>
+          </button>
+          <button className="theme" onClick={() => setTheme(dark ? 'light' : 'dark')}>
+            <Icon key={theme} name={dark ? 'sun' : 'moon'} /><span className="label">{dark ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+        </div>
       </nav>
       <main><div className="page" key={key}>{content}</div></main>
       {shownToast && (
