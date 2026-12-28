@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { api, isMac, shortcutLabel } from '../api.js'
+import { useState } from 'react'
+import { api, isMac, shortcutLabel, shortPath, usePermissions } from '../api.js'
+import { Header, Switch } from '../parts.jsx'
 
 const FOLDERS = [['video', 'Videos'], ['image', 'Screenshots'], ['audio', 'Voice']]
 const SHORTCUTS = [['shotScreen', 'Screenshot of the screen'], ['shotArea', 'Screenshot of an area'], ['record', 'Start or stop recording'], ['pause', 'Pause or resume']]
@@ -44,68 +45,82 @@ function ShortcutInput({ label, value, failed, onChange }) {
 function Row({ label, hint, children }) {
   return (
     <div className="setting">
-      <div><p>{label}</p>{hint && <p className="muted">{hint}</p>}</div>
+      <div className="about"><p>{label}</p>{hint && <p className="muted">{hint}</p>}</div>
       <div className="row">{children}</div>
     </div>
   )
 }
 
+function Group({ title, children }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      <div className="group">{children}</div>
+    </section>
+  )
+}
+
+const PERMISSION = { granted: ['ok', 'Allowed'], 'not-determined': ['', 'Asked the first time'] }
+
 export default function Settings({ settings, update, info, fail }) {
-  const [perms, setPerms] = useState(null)
-  useEffect(() => {
-    const load = () => api.invoke('perms:get').then(setPerms)
-    load()
-    window.addEventListener('focus', load)
-    return () => window.removeEventListener('focus', load)
-  }, [])
+  const perms = usePermissions()
   const pick = (key, options, parse = String) => (
     <select aria-label={key} value={settings[key]} onChange={(e) => update({ [key]: parse(e.target.value) })}>
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   )
-  const check = (key, label) => <input type="checkbox" role="switch" aria-label={label} checked={settings[key]} onChange={(e) => update({ [key]: e.target.checked })} />
+  const check = (key, label) => <Switch label={label} checked={settings[key]} onChange={(v) => update({ [key]: v })} />
 
   return (
-    <div className="page settings">
-      <h2>Save location</h2>
-      {FOLDERS.map(([kind, label]) => (
-        <Row key={kind} label={label} hint={settings.folders[kind] ?? `${info.defaultFolder} (default)`}>
-          {settings.folders[kind] && <button className="btn small quiet" onClick={() => update({ folders: { [kind]: null } })}>Use default</button>}
-          <button className="btn small" onClick={() => api.invoke('settings:openFolder', kind).catch(fail)}>Open</button>
-          <button className="btn small" onClick={() => api.invoke('settings:pickFolder', kind).catch(fail)}>Change</button>
-        </Row>
-      ))}
-      <Row label="Ask every time" hint="Choose the name and folder for each file.">{check('askEveryTime', 'Ask every time')}</Row>
-
-      <h2>Recording</h2>
-      <Row label="Frame rate" hint="60 is smoother but makes bigger files.">{pick('fps', [[30, '30 fps'], [60, '60 fps']], Number)}</Row>
-      <Row label="Countdown">{pick('countdown', [[0, 'Off'], [3, '3 seconds'], [5, '5 seconds'], [10, '10 seconds']], Number)}</Row>
-      <Row label="Webcam shape">{pick('webcamShape', [['circle', 'Circle'], ['rect', 'Rectangle']])}</Row>
-      <Row label="Mirror webcam" hint="Shows you as you see yourself in a mirror.">{check('webcamMirror', 'Mirror webcam')}</Row>
-
-      <h2>Screenshots</h2>
-      <Row label="File format">{pick('imageFormat', [['png', 'PNG'], ['jpg', 'JPG']])}</Row>
-      <Row label="Copy to clipboard" hint="Paste right after taking a screenshot.">{check('copyScreenshot', 'Copy to clipboard')}</Row>
-
-      <h2>Shortcuts</h2>
-      {SHORTCUTS.map(([name, label]) => (
-        <Row key={name} label={label} hint={info.shortcutErrors.includes(name) ? 'Another app already uses this. Choose a different one.' : null}>
-          <ShortcutInput label={label} value={settings.shortcuts[name]} failed={info.shortcutErrors.includes(name)}
-            onChange={(v) => update({ shortcuts: { [name]: v } })} />
-        </Row>
-      ))}
-
-      {isMac && perms && (
-        <>
-          <h2>Permissions</h2>
-          {[['screen', 'Screen recording'], ['microphone', 'Microphone'], ['camera', 'Camera']].map(([kind, label]) => (
-            <Row key={kind} label={label} hint={perms[kind] === 'granted' ? 'Allowed' : perms[kind] === 'not-determined' ? 'macOS will ask the first time' : 'Not allowed'}>
-              {perms[kind] !== 'granted' && <button className="btn small" onClick={() => api.invoke('perms:open', kind)}>Open Settings</button>}
+    <>
+      <Header title="Settings"><span className="muted">Version {info.version}</span></Header>
+      <div className="scroll">
+        <Group title="Save location">
+          {FOLDERS.map(([kind, label]) => (
+            <Row key={kind} label={label} hint={shortPath(settings.folders[kind] ?? info.defaultFolder, info.home)}>
+              {settings.folders[kind] && <button className="btn quiet" onClick={() => update({ folders: { [kind]: null } })}>Use default</button>}
+              <button className="btn" onClick={() => api.invoke('settings:openFolder', kind).catch(fail)}>Open</button>
+              <button className="btn" onClick={() => api.invoke('settings:pickFolder', kind).catch(fail)}>Change</button>
             </Row>
           ))}
-        </>
-      )}
-      <p className="muted version">Version {info.version}</p>
-    </div>
+          <Row label="Ask every time" hint="Choose the name and folder for each file">{check('askEveryTime', 'Ask every time')}</Row>
+        </Group>
+
+        <Group title="Recording">
+          <Row label="Frame rate" hint="60 is smoother but makes bigger files">{pick('fps', [[30, '30 fps'], [60, '60 fps']], Number)}</Row>
+          <Row label="Countdown">{pick('countdown', [[0, 'Off'], [3, '3 seconds'], [5, '5 seconds'], [10, '10 seconds']], Number)}</Row>
+          <Row label="Webcam shape">{pick('webcamShape', [['circle', 'Circle'], ['rect', 'Rectangle']])}</Row>
+          <Row label="Mirror webcam" hint="Shows you as you see yourself in a mirror">{check('webcamMirror', 'Mirror webcam')}</Row>
+        </Group>
+
+        <Group title="Screenshots">
+          <Row label="File format">{pick('imageFormat', [['png', 'PNG'], ['jpg', 'JPG']])}</Row>
+          <Row label="Copy to clipboard" hint="Paste right after capturing">{check('copyScreenshot', 'Copy to clipboard')}</Row>
+        </Group>
+
+        <Group title="Shortcuts">
+          {SHORTCUTS.map(([name, label]) => (
+            <Row key={name} label={label} hint={info.shortcutErrors.includes(name) ? 'Another app already uses this. Choose a different one.' : null}>
+              <ShortcutInput label={label} value={settings.shortcuts[name]} failed={info.shortcutErrors.includes(name)}
+                onChange={(v) => update({ shortcuts: { [name]: v } })} />
+            </Row>
+          ))}
+        </Group>
+
+        {isMac && perms && (
+          <Group title="Permissions">
+            {[['screen', 'Screen recording'], ['microphone', 'Microphone'], ['camera', 'Camera']].map(([kind, label]) => {
+              const [tone, text] = PERMISSION[perms[kind]] ?? ['bad', 'Not allowed']
+              return (
+                <Row key={kind} label={label}>
+                  <span className={`perm ${tone}`}><span className="dot" />{text}</span>
+                  {perms[kind] !== 'granted' && <button className="btn" onClick={() => api.invoke('perms:open', kind)}>Open Settings</button>}
+                </Row>
+              )
+            })}
+          </Group>
+        )}
+      </div>
+    </>
   )
 }

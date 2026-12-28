@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, useEvent } from '../api.js'
 import { Icon } from '../icons.jsx'
+import { Header, Switch, taller, Wave } from '../parts.jsx'
 import { formatTime } from '../lib-time.js'
 
-const SOUND = [['mic', 'micVolume', 'Microphone'], ['system', 'systemVolume', 'System sound']]
+const SOUND = [['mic', 'micVolume', 'Microphone', 'mic'], ['system', 'systemVolume', 'System sound', 'speaker']]
+const FLAT = new Array(96).fill(0)
 const clamp = (v, min, max) => Math.min(Math.max(v, min), max)
 
 /** The saved file, for items whose original tracks are gone. */
 function Plain({ item }) {
   const src = `app://media/item/${item.id}`
-  return <div className="stage">{item.kind === 'audio' ? <audio controls src={src} /> : <video controls src={src} />}</div>
+  return <div className="stage"><div className="center">{item.kind === 'audio' ? <audio controls src={src} /> : <video controls src={src} />}</div></div>
 }
 
 export default function MediaEditor({ item, onBack, onSaved, loadItems, fail, toast }) {
@@ -18,6 +20,7 @@ export default function MediaEditor({ item, onBack, onSaved, loadItems, fail, to
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [exporting, setExporting] = useState(null)
+  const [peaks, setPeaks] = useState({})
   const media = useRef({})
   const gains = useRef({})
   const audioCtx = useRef(null)
@@ -26,7 +29,10 @@ export default function MediaEditor({ item, onBack, onSaved, loadItems, fail, to
   useEffect(() => {
     api.invoke('library:project', item.id).then((p) => {
       setProject(p)
-      if (p) setEdit(p.edit)
+      if (!p) return
+      setEdit(p.edit)
+      if (p.kind !== 'audio') return
+      for (const track of p.tracks) api.invoke('library:trackPeaks', item.id, track).then((bars) => setPeaks((all) => ({ ...all, [track]: bars })), () => {})
     }, fail)
     return () => audioCtx.current?.close()
   }, [item.id, fail])
@@ -80,7 +86,8 @@ export default function MediaEditor({ item, onBack, onSaved, loadItems, fail, to
     return () => cancelAnimationFrame(raf)
   }, [playing, end, master, pause])
 
-  if (project === undefined) return null
+  // The page is there at once; the recording follows as soon as it is read.
+  if (project === undefined) return <div className="editor"><Header title={item.name} onBack={onBack} /><div className="stage" /><div className="controls" /></div>
 
   const setCam = (patch) => setEdit((e) => ({ ...e, webcam: { ...e.webcam, ...patch } }))
   const setVolume = (key, name, v) => {
@@ -135,16 +142,16 @@ export default function MediaEditor({ item, onBack, onSaved, loadItems, fail, to
   const src = (track) => `app://media/project/${project.id}/${track}`
   const cam = edit?.webcam
   const pct = (t) => `${(t / project.duration) * 100}%`
+  // What will be heard: the louder of the two sources at the chosen volumes.
+  const sound = project && !video && taller(FLAT.map((_, i) => Math.max(...SOUND.map(([name, key]) => (peaks[name]?.[i] ?? 0) * edit[key]))))
 
   return (
     <div className="editor">
-      <header>
-        <button className="icon" onClick={onBack} aria-label="Back to library"><Icon name="back" /></button>
-        <h1 title={item.path}>{item.name}</h1>
-        <button className="btn small" onClick={() => api.invoke('library:open', item.id).catch(fail)}>Play in default app</button>
-        <button className="btn small" onClick={() => api.invoke('library:reveal', item.id).catch(fail)}>Show in folder</button>
-        {project && <button className="btn small primary" disabled={exporting !== null} onClick={save}>Save copy</button>}
-      </header>
+      <Header title={item.name} onBack={onBack}>
+        <button className="icon" onClick={() => api.invoke('library:reveal', item.id).catch(fail)} title="Show in folder" aria-label="Show in folder"><Icon name="folder" /></button>
+        <button className="btn" onClick={() => api.invoke('library:open', item.id).catch(fail)}>Open in player</button>
+        {project && <button className="btn primary" disabled={exporting !== null} onClick={save}>{exporting === null ? 'Save copy' : `Saving ${Math.round(exporting * 100)}%`}</button>}
+      </Header>
       {!project ? <Plain item={item} /> : (
         <>
           <div className="stage">
@@ -159,42 +166,48 @@ export default function MediaEditor({ item, onBack, onSaved, loadItems, fail, to
                   </div>
                 )}
               </div>
-            ) : <Icon name="mic" size={72} />}
+            ) : (
+              <div className="sound" style={{ '--start': pct(start), '--at': pct(clamp(time, start, end)), '--end': pct(end) }}>
+                <Wave values={sound} /><Wave values={sound} className="kept-part" /><Wave values={sound} className="played" />
+              </div>
+            )}
             {SOUND.map(([name]) => project.tracks.includes(name) && <audio key={name} ref={attach(name)} src={src(name)} crossOrigin="anonymous" preload="auto" />)}
           </div>
           <div className="controls">
-            <div className="row">
-              <button className="icon round" onClick={playing ? pause : play} aria-label={playing ? 'Pause' : 'Play'}><Icon name={playing ? 'pause' : 'play'} /></button>
-              <span className="clock">{formatTime(time * 1000, true)} / {formatTime(project.duration * 1000, true)}</span>
+            <div className="transport">
+              <button className="icon round" onClick={playing ? pause : play} aria-label={playing ? 'Pause' : 'Play'}><Icon name={playing ? 'pause' : 'play'} solid={!playing} /></button>
               <div className="timeline">
-                <div className="track"><div className="kept" style={{ left: pct(start), right: `calc(100% - ${pct(end)})` }} /></div>
+                <div className="track">
+                  {video && <img src={`app://media/strip/${project.id}`} alt="" onLoad={(e) => e.target.classList.add('ready')} onError={(e) => e.target.remove()} />}
+                  <i className="cut" style={{ left: 0, width: pct(start) }} /><i className="cut" style={{ left: pct(end), right: 0 }} />
+                  <i className="kept" style={{ left: pct(start), right: `calc(100% - ${pct(end)})` }} />
+                </div>
                 <input type="range" className="seek" aria-label="Position" min="0" max={project.duration} step="0.01" value={time} onChange={(e) => { pause(); seek(Number(e.target.value)) }} />
                 <input type="range" className="trim start" aria-label="Start" min="0" max={project.duration} step="0.01" value={start}
                   onChange={(e) => { const v = Math.min(Number(e.target.value), end - 0.2); pause(); setEdit({ ...edit, start: Math.max(0, v) }); seek(Math.max(0, v)) }} />
                 <input type="range" className="trim end" aria-label="End" min="0" max={project.duration} step="0.01" value={end}
                   onChange={(e) => { const v = Math.max(Number(e.target.value), start + 0.2); pause(); setEdit({ ...edit, end: Math.min(project.duration, v) }); seek(Math.min(project.duration, v)) }} />
               </div>
-              <span className="muted">Keeps {formatTime((end - start) * 1000, true)}</span>
             </div>
-            <div className="row wrap">
-              {SOUND.map(([name, key, label]) => project.tracks.includes(name) && (
-                <label key={name} className="volume">{label}
-                  <input type="range" min="0" max="2" step="0.05" value={edit[key]} onChange={(e) => setVolume(key, name, Number(e.target.value))} />
-                  <span>{Math.round(edit[key] * 100)}%</span>
+            <div className="mixer">
+              <span className="clock">{formatTime(time * 1000, true)}<span className="muted"> / {formatTime((end - start) * 1000, true)}</span></span>
+              {SOUND.map(([name, key, label, icon]) => project.tracks.includes(name) && (
+                <label key={name} className="volume" title={label}>
+                  <Icon name={icon} />
+                  <input type="range" aria-label={`${label} volume`} min="0" max="2" step="0.05" value={edit[key]} style={{ '--fill': `${edit[key] * 50}%` }} onChange={(e) => setVolume(key, name, Number(e.target.value))} />
+                  <span className="muted">{Math.round(edit[key] * 100)}%</span>
                 </label>
               ))}
               {project.tracks.includes('webcam') && (
-                <>
-                  <label className="inline"><input type="checkbox" role="switch" checked={cam.visible} onChange={(e) => setCam({ visible: e.target.checked })} /> Webcam</label>
-                  {cam.visible && (
-                    <select aria-label="Webcam shape" value={cam.shape} onChange={(e) => setCam({ shape: e.target.value })}>
-                      <option value="circle">Circle</option><option value="rect">Rectangle</option>
-                    </select>
-                  )}
-                </>
+                <div className="webcam">
+                  <Icon name="webcam" />
+                  <select aria-label="Webcam shape" disabled={!cam.visible} value={cam.shape} onChange={(e) => setCam({ shape: e.target.value })}>
+                    <option value="circle">Circle</option><option value="rect">Rectangle</option>
+                  </select>
+                  <Switch label="Show webcam" checked={cam.visible} onChange={(visible) => setCam({ visible })} />
+                </div>
               )}
             </div>
-            {exporting !== null && <progress value={exporting} max="1" aria-label="Saving progress" />}
           </div>
         </>
       )}

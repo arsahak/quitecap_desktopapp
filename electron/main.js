@@ -1,5 +1,5 @@
 import {
-  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage,
+  app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme,
   Notification, powerSaveBlocker, screen, session, shell, Tray,
 } from 'electron'
 import { createRequire } from 'node:module'
@@ -12,7 +12,8 @@ import { DEFAULTS, SettingsStore } from './lib/settings.js'
 import { APP_FOLDER, defaultName, resolveSaveDir, uniquePath } from './lib/save-paths.js'
 import { handleScheme, registerScheme } from './media-protocol.js'
 import { cleanEdit, defaultWebcam, ProjectStore, RecordingState } from './recording.js'
-import { listSources, openPermissionSettings, permissions, requestPermission, screenSource } from './sources.js'
+import { Thumbs } from './lib/thumbs.js'
+import { listScreens, listWindows, openPermissionSettings, permissions, requestPermission, screenSource } from './sources.js'
 import * as windows from './windows.js'
 
 const isMac = process.platform === 'darwin'
@@ -36,6 +37,7 @@ const ffmpegPath = app.isPackaged
 const settings = new SettingsStore(path.join(app.getPath('userData'), 'settings.json'))
 const library = new Library(path.join(app.getPath('userData'), 'library.json'))
 const projects = new ProjectStore(path.join(app.getPath('userData'), 'projects'), ffmpegPath)
+const thumbs = new Thumbs(path.join(app.getPath('userData'), 'thumbs'), ffmpegPath)
 const recording = new RecordingState()
 const engine = new Engine()
 
@@ -69,6 +71,12 @@ function showMain() {
     main.focus()
   }
   return main
+}
+
+/** Drives the interface's colours as well as native dialogs and the title bar. */
+function applyTheme() {
+  nativeTheme.themeSource = settings.get().theme
+  if (main && !main.isDestroyed()) main.setBackgroundColor(windows.windowColor())
 }
 
 function dialogParent() {
@@ -114,8 +122,19 @@ async function choosePath(kind, ext, date = new Date(), suffix = '') {
 
 function addToLibrary(item) {
   const saved = library.add({ id: randomUUID(), createdAt: Date.now(), ...item })
+  if (saved.kind !== 'audio') thumbs.picture(saved).catch(() => {}) // ready before the library is opened
   send('library')
   return saved
+}
+
+/** From here on the recording counts as saved; until then it is tried again at the next start. */
+function addRecording(project, edit, file) {
+  const item = addToLibrary({
+    kind: project.kind, path: file, duration: edit.end - edit.start,
+    width: project.video?.width, height: project.video?.height, projectId: project.id,
+  })
+  projects.write({ ...project, edit, unsaved: undefined })
+  return item
 }
 
 // ---------- permissions ----------
@@ -178,33 +197,51 @@ function hideMain() {
 
 // ---------- screenshots ----------
 
+/** Puts a PNG or JPG on the clipboard, always as PNG because every app can paste that. */
+async function copyImage(data) {
+  const png = nativeImage.createFromBuffer(data).toPNG()
+  if (!png.length) throw new Error('The image could not be read')
+  await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })])
+}
+
 async function takeScreenshot(options) {
   if (capturing || recording.data.state === 'preparing') return null
   capturing = true
   let wasVisible = false
+  let hidden = null
+  const showBubble = () => hidden && !hidden.isDestroyed() && hidden.showInactive()
   try {
     if (!(await ensurePermission('screen', 'capture the screen'))) return null
     wasVisible = hideMain()
-    const bubbleShown = bubble && !bubble.isDestroyed() && bubble.isVisible()
     const target = await resolveTarget(options, 'shot')
     if (!target) return null
-    if (bubbleShown) bubble.hide()
+    if (bubble && !bubble.isDestroyed() && bubble.isVisible()) {
+      hidden = bubble
+      hidden.hide()
+    }
     await wait(250) // let our own windows leave the screen
     const { imageFormat, copyScreenshot } = settings.get()
     const shot = await engine.call('grab', { crop: target.crop, format: imageFormat }, captureGrant(target.source, false))
-    if (bubbleShown && !bubble.isDestroyed()) bubble.showInactive()
+    showBubble()
     const data = Buffer.from(shot.base64, 'base64')
-    if (copyScreenshot) clipboard.writeImage(nativeImage.createFromBuffer(data))
     if (wasVisible) showMain()
     const dest = await choosePath('image', imageFormat)
     if (!dest) return null
     await fs.promises.writeFile(dest.path, data)
     const item = addToLibrary({ kind: 'image', path: dest.path, width: shot.width, height: shot.height })
+    // The file is safe by now, so a clipboard problem costs nothing but the copy.
+    if (copyScreenshot) {
+      await copyImage(data).catch((error) => {
+        console.error(error)
+        notice('warn', 'The screenshot is saved, but it could not be copied to the clipboard.', item.id)
+      })
+    }
     if (wasVisible) openItem(item.id)
     else announce('Screenshot saved', item)
     return item.id
   } finally {
     capturing = false
+    showBubble()
     if (wasVisible && !quitting) showMain()
   }
 }
@@ -230,6 +267,7 @@ async function startRecording(options) {
   recording.set({ state: 'preparing', mode })
   let wasVisible = false
   let project = null
+  let clock = null
   let started = false
   try {
     if ((mode !== 'audio' || s.systemAudio) && !(await ensurePermission('screen', 'record the screen and its sound'))) return false
@@ -244,6 +282,8 @@ async function startRecording(options) {
     if (!target) return false
 
     const { display } = target
+    // Shown right away: getting the capture ready takes half a second, which would look like nothing happened.
+    clock = windows.countdown(display, s.countdown)
     const ready = await engine.call(
       'prepare',
       {
@@ -259,6 +299,7 @@ async function startRecording(options) {
     )
 
     if (ready.problems.length) {
+      clock.close()
       const nothingLeft = mode === 'audio' && !ready.tracks.length
       showMain()
       const { response } = await messageBox({
@@ -273,12 +314,13 @@ async function startRecording(options) {
       if (choice === 2) openPermissionSettings(ready.problems[0])
       if (choice !== 0) return false
       if (mode !== 'audio') main?.hide()
+      clock = windows.countdown(display, s.countdown)
     }
 
     // Read the webcam position before hiding it; macOS would otherwise record the bubble twice.
     const bubbleBounds = bubble && !bubble.isDestroyed() ? bubble.getBounds() : null
     const layout = defaultWebcam(s, bubbleBounds, target.region)
-    if (!(await windows.countdown(display, s.countdown))) return false
+    if (!(await clock.done)) return false
     if (bubble && isMac && mode !== 'window') bubble.hide()
     if (mode === 'area' && target.crop) areaFrame = windows.createAreaFrame(target.region)
     bar = windows.createBar(display, target.region, target.crop ? 'area' : mode)
@@ -291,6 +333,7 @@ async function startRecording(options) {
     return true
   } finally {
     if (!started) {
+      clock?.close()
       await engine.call('abort').catch(() => {})
       if (project) projects.remove(project.id)
       clearRecordingWindows()
@@ -373,14 +416,7 @@ async function finalizeAndSave(project) {
     dest = { path: uniquePath(dir, defaultName(kind, new Date(project.createdAt)), ext) }
   }
   await projects.render(project, project.edit, dest.path, (p) => send('progress', { id: project.id, value: p }))
-  return addToLibrary({
-    kind,
-    path: dest.path,
-    duration: project.duration,
-    width: project.video?.width,
-    height: project.video?.height,
-    projectId: project.id,
-  })
+  return addRecording(project, project.edit, dest.path)
 }
 
 async function discardRecording() {
@@ -411,7 +447,7 @@ async function discardRecording() {
   showMain()
 }
 
-/** Saves recordings that were cut off by a crash or power loss. */
+/** Saves recordings that were cut off by a crash or power loss, or that could not be saved last time. */
 async function recoverUnfinished() {
   for (const project of projects.unfinished()) {
     try {
@@ -419,10 +455,7 @@ async function recoverUnfinished() {
       await projects.finalize(project)
       const out = uniquePath(dir, `${defaultName(project.kind, new Date(project.createdAt))} recovered`, project.kind === 'audio' ? 'mp3' : 'mp4')
       await projects.render(project, project.edit, out)
-      const item = addToLibrary({
-        kind: project.kind, path: out, duration: project.duration,
-        width: project.video?.width, height: project.video?.height, projectId: project.id,
-      })
+      const item = addRecording(project, project.edit, out)
       notice('ok', 'A recording that was interrupted last time has been recovered.', item.id)
     } catch (error) {
       if (error.message === 'Nothing was recorded') projects.remove(project.id)
@@ -541,6 +574,7 @@ function registerIpc() {
   handle('app:state', () => publicState())
   handle('app:info', () => ({
     version: app.getVersion(),
+    home: app.getPath('home'),
     defaultFolder: path.join(app.getPath('downloads'), APP_FOLDER),
     shortcutErrors,
     defaults: DEFAULTS,
@@ -550,13 +584,16 @@ function registerIpc() {
   handle('settings:set', (_e, patch) => {
     const before = settings.get()
     const after = settings.set(patch)
-    if (JSON.stringify(before.shortcuts) !== JSON.stringify(after.shortcuts)) registerShortcuts()
+    if (JSON.stringify(before.shortcuts) !== JSON.stringify(after.shortcuts)) {
+      registerShortcuts()
+      updateTray()
+    }
+    if (before.theme !== after.theme) applyTheme()
     if (recording.data.state === 'idle') {
       if (before.webcam !== after.webcam) setBubble(after.webcam)
       if (before.webcamShape !== after.webcamShape && bubble) resizeBubble(bubble.getBounds().width)
     }
     send('settings', after)
-    updateTray()
     return after
   })
   handle('settings:pickFolder', async (_e, kind) => {
@@ -576,7 +613,11 @@ function registerIpc() {
   handle('perms:get', () => (test ? { screen: 'granted', microphone: 'granted', camera: 'granted' } : permissions()))
   handle('perms:request', (_e, kind) => requestPermission(kind))
   handle('perms:open', (_e, kind) => openPermissionSettings(kind))
-  handle('sources:list', () => (test ? [{ id: 'window:1:0', type: 'window', name: 'Test window', thumb: null }] : listSources()))
+  handle('sources:screens', () => listScreens())
+  handle('sources:windows', () => {
+    if (test) return [{ id: 'window:1:0', name: 'Test window', thumb: null, icon: null }]
+    return listWindows(BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()))
+  })
 
   handle('shot:take', (_e, options) => takeScreenshot(options ?? {}))
   handle('rec:start', (_e, options) => startRecording(options ?? {}))
@@ -604,12 +645,7 @@ function registerIpc() {
     if (error) throw new Error(error)
   })
   handle('library:reveal', (_e, id) => shell.showItemInFolder(itemOrThrow(id).path))
-  handle('library:copyImage', (_e, id) => {
-    const image = nativeImage.createFromPath(itemOrThrow(id).path)
-    if (image.isEmpty()) throw new Error('The image could not be read')
-    clipboard.writeImage(image)
-  })
-  handle('library:copyData', (_e, data) => clipboard.writeImage(nativeImage.createFromBuffer(Buffer.from(data))))
+  handle('library:copyData', (_e, data) => copyImage(Buffer.from(data)))
   handle('library:remove', async (_e, id) => {
     const item = itemOrThrow(id)
     const missing = !fs.existsSync(item.path)
@@ -623,8 +659,12 @@ function registerIpc() {
     if (response !== 1) return false
     if (!missing) await shell.trashItem(item.path)
     library.remove(id)
+    thumbs.remove(id)
     // Exports of the same recording share its originals, so only delete them with the last one.
-    if (item.projectId && !library.items.some((i) => i.projectId === item.projectId)) projects.remove(item.projectId)
+    if (item.projectId && !library.items.some((i) => i.projectId === item.projectId)) {
+      projects.remove(item.projectId)
+      thumbs.remove(item.projectId)
+    }
     send('library')
     return true
   })
@@ -635,6 +675,12 @@ function registerIpc() {
     const { duration, video, files, edit, kind, fps } = project
     return { id: project.id, duration, video, kind, fps, edit, tracks: Object.keys(files) }
   })
+  handle('library:peaks', (_e, id) => thumbs.peaks(itemOrThrow(id)))
+  handle('library:trackPeaks', async (_e, id, track) => {
+    const project = projects.read(itemOrThrow(id).projectId)
+    const file = projects.resolved(project).files[track]
+    return ['mic', 'system'].includes(track) && file ? thumbs.peaks({ ...project, path: file }, track) : []
+  })
   handle('library:export', async (_e, id, edit) => {
     const item = itemOrThrow(id)
     const project = item.projectId && projects.read(item.projectId)
@@ -643,11 +689,7 @@ function registerIpc() {
     const dest = await choosePath(project.kind, project.kind === 'audio' ? 'mp3' : 'mp4', new Date(project.createdAt), ' edited')
     if (!dest) return null
     await projects.render(project, clean, dest.path, (p) => send('progress', { id: project.id, value: p }))
-    projects.write({ ...project, edit: clean })
-    return addToLibrary({
-      kind: project.kind, path: dest.path, duration: clean.end - clean.start,
-      width: project.video?.width, height: project.video?.height, projectId: project.id,
-    }).id
+    return addRecording(project, clean, dest.path).id
   })
   handle('library:saveImage', async (_e, id, data, size) => {
     const item = itemOrThrow(id)
@@ -671,11 +713,16 @@ function setupSession() {
     engine.nextCapture = null
     callback(grant)
   })
-  handleScheme(path.join(root, 'dist'), ([type, id, track]) => {
+  const kept = 'max-age=31536000, immutable'
+  handleScheme(path.join(root, 'dist'), async ([type, id, track]) => {
     try {
-      if (type === 'item') return library.get(id)?.path ?? null
-      const project = type === 'project' ? projects.read(id) : null
-      return project ? (projects.resolved(project).files[track] ?? null) : null
+      const item = library.get(id)
+      if (type === 'item') return item ? { file: item.path } : null
+      if (type === 'thumb') return item ? { file: await thumbs.picture(item), cache: kept } : null
+      const project = projects.read(id)
+      const files = project ? projects.resolved(project).files : {}
+      if (type === 'strip' && files.screen) return { file: await thumbs.strip({ ...project, path: files.screen }), cache: kept }
+      return type === 'project' && files[track] ? { file: files[track] } : null
     } catch {
       return null
     }
@@ -721,6 +768,7 @@ recording.on('change', (data) => {
 app.whenReady().then(async () => {
   settings.set({ webcam: false }) // never switch the camera on by itself at launch
   engine.onGone = () => stopRecording('error')
+  applyTheme()
   setupSession()
   registerIpc()
   if (test) {
@@ -729,6 +777,7 @@ app.whenReady().then(async () => {
   }
   registerShortcuts()
   createTray()
+  for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(change, () => send('screens', listScreens()))
   showMain()
   await recoverUnfinished()
 })

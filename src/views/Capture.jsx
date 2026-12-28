@@ -1,60 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, isMac, shortcutLabel, useDevices } from '../api.js'
+import { api, shortcutLabel, useDevices, usePermissions, useScreens, useWindows } from '../api.js'
 import { Icon } from '../icons.jsx'
+import { Header, SaveTo, Switch, Tabs, Wave } from '../parts.jsx'
+import { Desk, Layer, RESTING, useMicTest, WindowGrid } from './Stage.jsx'
 
-const KINDS = [
-  ['video', 'Video', 'video'],
-  ['image', 'Screenshot', 'image'],
-  ['audio', 'Voice', 'mic'],
-]
+const TITLES = { video: 'Video', image: 'Screenshot', audio: 'Voice' }
 const MODES = [
   ['screen', 'Full screen', 'screen'],
   ['window', 'Window', 'window'],
   ['area', 'Area', 'area'],
 ]
 
-function MicTest({ micId, fail }) {
-  const [level, setLevel] = useState(null)
-  const stop = useRef(null)
-  useEffect(() => () => stop.current?.(), [])
-  async function run() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: micId === 'default' ? true : { deviceId: { exact: micId } } })
-      const ctx = new AudioContext()
-      const analyser = ctx.createAnalyser()
-      ctx.createMediaStreamSource(stream).connect(analyser)
-      const data = new Float32Array(analyser.fftSize)
-      const timer = setInterval(() => {
-        analyser.getFloatTimeDomainData(data)
-        setLevel(Math.min(1, Math.sqrt(data.reduce((a, v) => a + v * v, 0) / data.length) * 5))
-      }, 60)
-      const end = setTimeout(() => stop.current?.(), 8000)
-      stop.current = () => {
-        clearInterval(timer)
-        clearTimeout(end)
-        stream.getTracks().forEach((t) => t.stop())
-        ctx.close()
-        stop.current = null
-        setLevel(null)
-      }
-    } catch {
-      fail('The microphone could not be opened. Check that it is connected and allowed.')
-    }
-  }
-  if (level === null) return <button className="btn small" onClick={run}>Test</button>
-  return <meter className="level" value={level} max="1" aria-label="Microphone level" />
-}
-
-function Toggle({ icon, label, on, onChange, children, note }) {
+/** One source or option. The second line always takes the same space, so switching it on moves nothing. */
+function Option({ icon, label, on, onChange, note, children }) {
   return (
-    <div className="option">
-      <label>
-        <Icon name={icon} />
-        <span>{label}</span>
-        <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
-      </label>
-      {on && children}
-      {note && <p className="muted">{note}</p>}
+    <div className={`option ${on ? 'on' : ''}`}>
+      <label><Icon name={icon} /><span className="name">{label}</span><Switch label={label} checked={on} onChange={onChange} /></label>
+      <div className="detail" key={on ? 'on' : 'off'}>{children || <span className="note">{note}</span>}</div>
     </div>
   )
 }
@@ -71,131 +32,120 @@ function DeviceSelect({ label, devices, value, onChange }) {
   )
 }
 
-function Picker({ type, selected, onSelect, fail }) {
-  const [sources, setSources] = useState(null)
-  const load = useCallback(() => {
-    api.invoke('sources:list').then((all) => setSources(all.filter((s) => s.type === type)), (e) => {
-      setSources([])
-      fail(e)
-    })
-  }, [type, fail])
-  useEffect(() => {
-    load()
-    window.addEventListener('focus', load)
-    return () => window.removeEventListener('focus', load)
-  }, [load])
-  if (!sources) return <p className="muted">Looking for {type}s…</p>
-  if (type === 'screen' && sources.length < 2) return null
-  if (!sources.length) return <p className="muted">No open windows found. Open the one you want, then come back here.</p>
-  return (
-    <div className="sources" role="radiogroup" aria-label={type === 'window' ? 'Windows' : 'Screens'}>
-      {sources.map((s) => (
-        <button key={s.id} role="radio" aria-checked={selected?.id === s.id} onClick={() => onSelect(s)} title={s.name}>
-          <span className="thumb">{s.thumb ? <img src={s.thumb} alt="" /> : <Icon name={type} size={28} />}</span>
-          <span className="name">{s.icon && <img src={s.icon} alt="" />}{s.name}</span>
-        </button>
-      ))}
-    </div>
-  )
+/** The screen this window is on, which is the one people expect to be recorded. */
+function screenHere(screens) {
+  const x = window.screenX + window.outerWidth / 2
+  const y = window.screenY + window.outerHeight / 2
+  return screens.find(({ bounds: b }) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height) ?? screens.find((s) => s.primary)
 }
 
-export default function Capture({ settings, update, info, fail, busy }) {
-  const [kind, setKind] = useState('video')
-  const [mode, setMode] = useState('screen')
-  const [source, setSource] = useState(null)
-  const [perms, setPerms] = useState(null)
+export default function Capture({ kind, target, setTarget, settings, update, info, fail, busy }) {
+  const perms = usePermissions()
+  const screens = useScreens()
   const mics = useDevices('audioinput')
   const cameras = useDevices('videoinput')
+  const { mode } = target
+  const voice = kind === 'audio'
+  const { mic, systemAudio, webcam } = settings
 
-  useEffect(() => {
-    const load = () => api.invoke('perms:get').then(setPerms)
-    load()
-    window.addEventListener('focus', load)
-    return () => window.removeEventListener('focus', load)
-  }, [])
-
-  const audioOnly = kind === 'audio'
-  const needsWindow = !audioOnly && mode === 'window' && !source
-  const silent = audioOnly && !settings.mic && !settings.systemAudio
-  const blocked = perms && perms.screen !== 'granted' && !(audioOnly && !settings.systemAudio)
+  const blocked = Boolean(perms) && perms.screen !== 'granted' && !(voice && !systemAudio)
+  const windows = useWindows(perms?.screen === 'granted', !voice && mode === 'window', fail)
+  const picked = windows?.find((w) => w.id === target.window)
+  const screen = screens.find((s) => s.id === target.screen) ?? screenHere(screens)
+  const silent = voice && !mic && !systemAudio
+  const needsWindow = !voice && mode === 'window' && !picked
+  const test = useMicTest(settings.micId, mic && !busy && kind !== 'image', fail)
 
   async function start() {
-    const options = { mode: audioOnly ? 'audio' : mode, sourceId: source?.id, sourceName: source?.name, displayId: source?.displayId }
+    test.stop()
+    const options = { mode: voice ? 'audio' : mode, sourceId: picked?.id, sourceName: picked?.name, displayId: mode === 'screen' ? screen?.id : undefined }
     try {
       await api.invoke(kind === 'image' ? 'shot:take' : 'rec:start', options)
     } catch (e) {
       fail(e)
     }
   }
+
   const shortcut = kind === 'image'
     ? { screen: settings.shortcuts.shotScreen, area: settings.shortcuts.shotArea }[mode]
     : kind === 'video' && mode === 'screen' ? settings.shortcuts.record : null
-  const action = { image: mode === 'area' ? 'Choose area' : 'Take screenshot', video: mode === 'area' ? 'Choose area' : 'Start recording', audio: 'Start recording' }[kind]
-  const folder = settings.folders[kind] ?? info.defaultFolder
+  const action = voice || mode !== 'area' ? (kind === 'image' ? 'Take screenshot' : 'Start recording') : 'Choose area'
+  const caption = blocked ? null : voice
+    ? (silent ? 'Turn on a sound source to record' : mic && systemAudio ? 'Your voice and the computer’s sound' : mic ? 'Your voice' : 'The computer’s sound')
+    : {
+        screen: screen && `${screen.name}  ·  ${screen.width} × ${screen.height}`,
+        window: picked ? picked.name : windows?.length === 0 ? null : 'Choose a window',
+        area: 'Next, drag over the part you want',
+      }[mode]
 
   return (
-    <div className="page">
-      <div className="tabs" role="tablist" aria-label="What to capture">
-        {KINDS.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={kind === id} onClick={() => setKind(id)}><Icon name={icon} /> {label}</button>
-        ))}
-      </div>
+    <>
+      <Header title={TITLES[kind]}>
+        {!voice && <Tabs label="Part of the screen" options={MODES} value={mode} onChange={(next) => setTarget((t) => ({ ...t, mode: next }))} />}
+      </Header>
 
-      {blocked && (
-        <div className="callout">
-          <div>
-            <strong>Screen recording is not allowed yet</strong>
-            <p>Turn on QuiteCapture in System Settings, then reopen the app.</p>
+      <section className="stage" aria-label="What will be captured">
+        <Layer on={!blocked && !voice && mode !== 'window'}>
+          <Desk screens={screens} current={screen} onPick={(id) => setTarget((t) => ({ ...t, screen: id }))} area={mode === 'area'}
+            webcam={kind === 'video' && webcam ? settings.webcamShape : null} />
+        </Layer>
+        <Layer on={!blocked && !voice && mode === 'window'}>
+          <WindowGrid windows={windows} chosen={picked} onPick={(w) => setTarget((t) => ({ ...t, window: w.id }))} />
+        </Layer>
+        <Layer on={!blocked && voice}>
+          <Wave values={test.levels ?? RESTING} className={silent ? 'off' : test.levels ? 'live' : ''} />
+        </Layer>
+        <Layer on={blocked}>
+          <div className="message">
+            <Icon name="shield" size={28} />
+            <p><strong>Screen recording is not allowed yet</strong><br />Turn on QuiteCapture in System Settings, then reopen the app.</p>
+            <button className="btn" onClick={async () => { await api.invoke('perms:request', 'screen'); api.invoke('perms:open', 'screen') }}>Open Settings</button>
           </div>
-          <button className="btn" onClick={async () => { await api.invoke('perms:request', 'screen'); api.invoke('perms:open', 'screen') }}>Open Settings</button>
-        </div>
-      )}
+        </Layer>
+        {caption && <p className="caption" key={caption}>{caption}</p>}
+      </section>
 
-      {!audioOnly && (
-        <>
-          <div className="modes" role="radiogroup" aria-label="Part of the screen">
-            {MODES.map(([id, label, icon]) => (
-              <button key={id} role="radio" aria-checked={mode === id} onClick={() => { setMode(id); setSource(null) }}><Icon name={icon} size={26} /> {label}</button>
-            ))}
-          </div>
-          {mode !== 'area' && perms && !blocked && <Picker key={mode} type={mode} selected={source} onSelect={setSource} fail={fail} />}
-        </>
-      )}
-
-      {kind !== 'image' && (
-        <div className="options">
-          <Toggle icon="mic" label="Microphone" on={settings.mic} onChange={(mic) => update({ mic })}
-            note={settings.mic && !mics.length ? 'No microphone is connected.' : null}>
-            <div className="row">
-              <DeviceSelect label="Microphone" devices={mics} value={settings.micId} onChange={(micId) => update({ micId })} />
-              <MicTest key={settings.micId} micId={settings.micId} fail={fail} />
+      <section className="options" key={kind} aria-label="Options">
+        {kind === 'image' ? (
+          <>
+            <Option icon="copy" label="Copy to clipboard" on={settings.copyScreenshot} onChange={(copyScreenshot) => update({ copyScreenshot })}
+              note={settings.copyScreenshot ? 'Ready to paste right away' : 'Off'} />
+            <div className="option on">
+              <div className="top"><Icon name="file" /><span className="name">File format</span></div>
+              <div className="detail">
+                <select aria-label="File format" value={settings.imageFormat} onChange={(e) => update({ imageFormat: e.target.value })}>
+                  <option value="png">PNG, sharpest</option><option value="jpg">JPG, smaller file</option>
+                </select>
+              </div>
             </div>
-          </Toggle>
-          <Toggle icon="speaker" label="System sound" on={settings.systemAudio} onChange={(systemAudio) => update({ systemAudio })}
-            note={settings.systemAudio && settings.mic ? 'Use headphones so the microphone does not pick this up too.' : null} />
-          {!audioOnly && (
-            <Toggle icon="camera" label="Webcam" on={settings.webcam} onChange={(webcam) => update({ webcam })}
-              note={settings.webcam ? 'Drag the preview to where you want it in the video.' : null}>
-              <DeviceSelect label="Camera" devices={cameras} value={settings.cameraId} onChange={(cameraId) => update({ cameraId })} />
-            </Toggle>
-          )}
-        </div>
-      )}
+          </>
+        ) : (
+          <>
+            <Option icon="mic" label="Microphone" on={mic} onChange={(on) => update({ mic: on })} note={mic ? 'Not connected' : 'Off'}>
+              {mic && mics.length > 0 && (test.levels ? (
+                <><span className="level"><i style={{ scale: `${Math.max(0.02, test.levels.at(-1))} 1` }} /></span><button className="link" onClick={test.stop}>Stop</button></>
+              ) : (
+                <><DeviceSelect label="Microphone" devices={mics} value={settings.micId} onChange={(micId) => update({ micId })} /><button className="link" onClick={test.start}>Test</button></>
+              ))}
+            </Option>
+            <Option icon="speaker" label="System sound" on={systemAudio} onChange={(on) => update({ systemAudio: on })}
+              note={!systemAudio ? 'Off' : mic && mics.length ? 'Best with headphones' : 'Everything you hear'} />
+            {!voice && (
+              <Option icon="webcam" label="Webcam" on={webcam} onChange={(on) => update({ webcam: on })} note={webcam ? 'Not connected' : 'Off'}>
+                {webcam && cameras.length > 0 && <DeviceSelect label="Camera" devices={cameras} value={settings.cameraId} onChange={(cameraId) => update({ cameraId })} />}
+              </Option>
+            )}
+          </>
+        )}
+      </section>
 
-      <div className="go">
+      <footer className="actionbar">
+        <SaveTo kind={kind} settings={settings} info={info} fail={fail} />
+        {shortcut && <span className="keys"><kbd>{shortcutLabel(shortcut)}</kbd>{kind === 'video' && ' starts and stops'}</span>}
         <button className={`btn big ${kind === 'image' ? 'primary' : 'danger'}`} disabled={busy || needsWindow || silent} onClick={start}>
-          {kind !== 'image' && <span className="rec-dot" />}{action}
+          {kind !== 'image' && <span className="dot" />}{action}
         </button>
-        <p className="muted">
-          {needsWindow ? 'Choose a window first.' : silent ? 'Turn on at least one sound source.' : shortcut ? `Shortcut: ${shortcutLabel(shortcut)}.` : ''}
-          {isMac && kind === 'video' && mode === 'screen' && ` Stop with the same shortcut or from the menu bar.`}
-        </p>
-        <p className="saveto">
-          <Icon name="folder" size={16} />
-          <span title={folder}>{settings.askEveryTime ? 'Asks where to save each time' : folder}</span>
-          <button className="link" onClick={() => api.invoke('settings:pickFolder', kind).catch(fail)}>Change</button>
-        </p>
-      </div>
-    </div>
+      </footer>
+    </>
   )
 }

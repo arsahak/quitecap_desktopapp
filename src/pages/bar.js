@@ -1,3 +1,4 @@
+import '../no-initial-focus.js'
 import './floating.css'
 import { elapsedOf, formatTime } from '../lib-time.js'
 

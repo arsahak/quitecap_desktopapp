@@ -82,14 +82,129 @@ describe('safety', { concurrency: 2 }, () => {
     }
   })
 
+  test('starts in light mode, and the dark mode switch is remembered', async () => {
+    const look = (t) => t.main.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color].join(' '))
+    const light = 'rgb(243, 245, 249) rgb(27, 31, 42)'
+    const dark = 'rgb(16, 17, 20) rgb(240, 241, 244)'
+    const shots = process.env.SR_SHOTS
+    const first = await launch()
+    try {
+      assert.equal(await look(first), light)
+      assert.equal(await first.main.evaluate(() => document.activeElement.tagName), 'BODY', 'nothing is focused at the start')
+      if (shots) await first.main.screenshot({ path: `${shots}/light.png` })
+      await first.main.getByRole('switch', { name: 'Dark mode' }).click()
+      await first.until(async () => (await look(first)) === dark, 3000, 'dark colours')
+      if (shots) await first.main.screenshot({ path: `${shots}/dark.png` })
+      await first.open('Settings')
+      if (shots) await first.main.screenshot({ path: `${shots}/dark-settings.png` })
+    } finally {
+      await first.app.close()
+    }
+    const second = await launch({ dir: first.dir })
+    try {
+      assert.equal(await look(second), dark)
+      await second.main.getByRole('switch', { name: 'Dark mode' }).click()
+      await second.until(async () => (await look(second)) === light, 3000, 'light colours')
+      assert.deepEqual([...first.errors, ...second.errors], [])
+    } finally {
+      await second.app.close()
+    }
+  })
+
+  test('nothing is cut off at any window size, and the menu shrinks to icons', async () => {
+    const t = await launch()
+    try {
+      await t.invoke('settings:set', { ...quiet, webcam: true, mic: true })
+      await t.invoke('rec:start', { mode: 'screen' })
+      await sleep(800)
+      await t.invoke('rec:stop')
+      await t.invoke('settings:set', { webcam: true })
+      const outside = () =>
+        t.main.evaluate(() =>
+          [...document.querySelectorAll('main *')]
+            .filter((e) => !e.closest('svg, .cam, .timeline, .desk') && e.getBoundingClientRect().width)
+            .filter((e) => {
+              const r = e.getBoundingClientRect()
+              return r.right > innerWidth + 0.5 || (!e.closest('.scroll') && r.bottom > innerHeight + 0.5) || (e.matches('button, select') && e.scrollWidth > e.clientWidth + 1)
+            })
+            .map((e) => `${e.tagName}.${e.className} ${e.textContent.slice(0, 20)}`),
+        )
+      for (const [width, height, menu] of [[640, 480, 72], [860, 600, 72], [861, 600, 236], [1300, 800, 248], [1700, 900, 264]]) {
+        await t.app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/index.html')).setContentSize(...size), [width, height])
+        await t.until(() => t.main.evaluate((w) => innerWidth === w, width), 3000, `width ${width}`)
+        assert.equal(await t.main.evaluate(() => document.querySelector('.sidebar').offsetWidth), menu)
+        for (const view of ['Video', 'Screenshot', 'Voice', 'Settings', 'Library', 'editor']) {
+          if (view === 'editor') await t.main.locator('.items .open').first().click()
+          else await t.open(view)
+          await sleep(120)
+          assert.deepEqual(await outside(), [], `${view} at ${width} × ${height}`)
+          const slid = await t.main.evaluate(() => {
+            const parts = [...document.querySelectorAll('html, body, #root, .app, main, .page, .stage')]
+            for (const e of parts) e.scrollTo(999, 999)
+            return parts.filter((e) => e.scrollLeft || e.scrollTop).map((e) => `${e.tagName}.${e.className} ${e.scrollLeft} ${e.scrollTop}`)
+          })
+          assert.deepEqual(slid, [], `${view} at ${width} × ${height} slides away`)
+        }
+      }
+      assert.deepEqual(t.errors, [])
+    } finally {
+      await t.app.close()
+    }
+  })
+
+  test('choosing Full screen, Window or Area moves nothing else on the page', async () => {
+    const t = await launch()
+    try {
+      // Many windows, and slow to arrive, as on a real computer.
+      await t.app.evaluate(({ ipcMain }) => {
+        ipcMain.removeHandler('sources:windows')
+        ipcMain.handle('sources:windows', async () => {
+          await new Promise((r) => setTimeout(r, 300))
+          return Array.from({ length: 14 }, (_, i) => ({ id: `window:${i}:0`, name: `Window ${i}`, thumb: null, icon: null }))
+        })
+      })
+      await t.main.reload()
+      for (const view of ['Video', 'Screenshot']) {
+        await t.open(view)
+        await sleep(400) // the page has faded in
+        const moves = await t.main.evaluate(async () => {
+          const found = []
+          const parts = [...document.querySelectorAll('.head, .tabs button, .stage, .option, .actionbar')]
+          const where = () => parts.map((e) => JSON.stringify(e.getBoundingClientRect()))
+          let before = where()
+          for (const mode of ['Window', 'Full screen', 'Area', 'Window', 'Area', 'Full screen']) {
+            const tab = parts.find((e) => e.textContent === mode)
+            tab.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+            const start = performance.now()
+            while (performance.now() - start < 500) {
+              await new Promise(requestAnimationFrame)
+              if (tab.getAttribute('aria-checked') !== 'true') found.push(`${mode} is not chosen at once`)
+              const now = where()
+              now.forEach((r, i) => r !== before[i] && found.push(`${mode}: ${parts[i].className} ${before[i]} -> ${r}`))
+              before = now
+            }
+          }
+          return found
+        })
+        assert.deepEqual(moves, [], view)
+      }
+      await t.main.getByRole('radio', { name: 'Window', exact: true }).click()
+      await t.main.getByRole('radio', { name: 'Window 13' }).click()
+      assert.equal(await t.main.getByRole('button', { name: 'Take screenshot' }).isEnabled(), true)
+      assert.deepEqual(t.errors, [])
+    } finally {
+      await t.app.close()
+    }
+  })
+
   test('without screen permission the app explains it instead of showing an error', async () => {
     const t = await launch()
     try {
       await t.app.evaluate(({ ipcMain }) => {
         ipcMain.removeHandler('perms:get')
         ipcMain.handle('perms:get', () => ({ screen: 'denied', microphone: 'granted', camera: 'granted' }))
-        ipcMain.removeHandler('sources:list')
-        ipcMain.handle('sources:list', () => {
+        ipcMain.removeHandler('sources:windows')
+        ipcMain.handle('sources:windows', () => {
           throw new Error('Failed to get sources.')
         })
       })

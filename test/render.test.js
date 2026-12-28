@@ -80,3 +80,21 @@ test('a failed render leaves no half-written file', async () => {
   assert.equal(fs.existsSync(out), false)
   assert.deepEqual(fs.readdirSync(store.folder(video.id)).filter((f) => /render|mask/.test(f)), [])
 })
+
+test('a recording that could not be finished is complete at the next try', async () => {
+  const p = store.create({ kind: 'video', fps: 30, sizeChanged: false, webcam: {} })
+  const folder = store.folder(p.id)
+  run(['-f', 'lavfi', '-i', 'color=red:s=320x180:r=30:d=2', '-c:v', 'libvpx', '-y', '-f', 'webm', path.join(folder, 'screen.raw')])
+  run(['-f', 'lavfi', '-i', 'sine=duration=2', '-c:a', 'libopus', '-y', '-f', 'webm', path.join(folder, 'mic.raw')])
+  fs.mkdirSync(path.join(folder, 'mic.webm')) // the picture can be written, the sound cannot
+  await assert.rejects(store.finalize(p))
+  fs.rmdirSync(path.join(folder, 'mic.webm'))
+
+  const again = () => store.unfinished().find((u) => u.id === p.id)
+  const done = await store.finalize(again())
+  assert.deepEqual(Object.keys(done.files).sort(), ['mic', 'screen'])
+  assert.ok(Math.abs(done.duration - 2) < 0.15, `duration ${done.duration}`)
+  assert.ok(again(), 'tried again as long as no file was saved')
+  store.write({ ...done, unsaved: undefined })
+  assert.equal(again(), undefined)
+})

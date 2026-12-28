@@ -15,7 +15,6 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length
 
 test('records only the area dragged on screen, controlled from the bar', async () => {
   await t.invoke('settings:set', { mic: false, systemAudio: false })
-  await t.main.getByRole('button', { name: 'Capture' }).click()
   await t.main.getByRole('radio', { name: 'Area' }).click()
   await t.main.getByRole('button', { name: 'Choose area' }).click()
   const overlay = await t.overlay()
@@ -51,8 +50,7 @@ test('records only the area dragged on screen, controlled from the bar', async (
 
 test('records voice only, to MP3', async () => {
   await t.invoke('settings:set', { mic: true, systemAudio: true })
-  await t.main.getByRole('button', { name: 'Capture' }).click()
-  await t.main.getByRole('tab', { name: 'Voice' }).click()
+  await t.open('Voice')
   await t.main.getByRole('button', { name: 'Start recording' }).click()
   await t.state('recording')
   await sleep(2500)

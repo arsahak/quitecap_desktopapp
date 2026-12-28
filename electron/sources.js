@@ -26,28 +26,35 @@ export function openPermissionSettings(kind) {
   if (!isMac) return shell.openExternal(kind === 'camera' ? 'ms-settings:privacy-webcam' : 'ms-settings:privacy-microphone')
 }
 
-export async function listSources() {
-  const displays = screen.getAllDisplays()
+/** Names and sizes of the screens. Needs no permission and no capture, so it is instant. */
+export function listScreens() {
+  const primary = screen.getPrimaryDisplay().id
+  return screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    name: d.label || `Screen ${i + 1}`,
+    primary: d.id === primary,
+    bounds: d.bounds,
+    width: Math.round(d.size.width * d.scaleFactor),
+    height: Math.round(d.size.height * d.scaleFactor),
+  }))
+}
+
+/** Open windows with a small picture of each. own: ids of this app's windows, which hide while capturing. */
+export async function listWindows(own = []) {
   const sources = await desktopCapturer.getSources({
-    types: ['screen', 'window'],
-    thumbnailSize: { width: 400, height: 260 },
+    types: ['window'],
+    thumbnailSize: { width: 440, height: 280 },
     fetchWindowIcons: true,
   })
   return sources
-    .filter((s) => s.id.startsWith('screen') || !s.thumbnail.isEmpty())
-    .map((s) => {
-      const isScreen = s.id.startsWith('screen')
-      const display = displays.find((d) => String(d.id) === s.display_id)
-      return {
-        id: s.id,
-        type: isScreen ? 'screen' : 'window',
-        name: s.name,
-        displayId: display?.id ?? null,
-        size: display ? { width: display.size.width * display.scaleFactor, height: display.size.height * display.scaleFactor } : null,
-        thumb: s.thumbnail.isEmpty() ? null : s.thumbnail.toDataURL(),
-        icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : null,
-      }
-    })
+    .filter((s) => !s.thumbnail.isEmpty() && !own.includes(s.id))
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      // JPEG takes a tenth of the time of PNG, and the interface rounds the corners anyway.
+      thumb: `data:image/jpeg;base64,${s.thumbnail.toJPEG(84).toString('base64')}`,
+      icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : null,
+    }))
 }
 
 export async function screenSource(displayId) {

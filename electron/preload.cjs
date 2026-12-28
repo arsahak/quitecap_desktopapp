@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 const INVOKE = /^(app|settings|perms|sources|shot|rec|library|overlay|bubble|engine):[a-zA-Z]+$/
-const EVENTS = ['state', 'progress', 'library', 'notice', 'open-item', 'settings', 'navigate']
+const EVENTS = ['state', 'progress', 'library', 'notice', 'open-item', 'settings', 'screens']
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,

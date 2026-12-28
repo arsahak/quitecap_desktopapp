@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, isMac } from '../api.js'
 import { Icon } from '../icons.jsx'
+import { Header, Tabs } from '../parts.jsx'
 
-const TOOLS = [['arrow', 'Arrow'], ['box', 'Box'], ['text', 'Text'], ['blur', 'Blur']]
-const COLORS = ['#e5484d', '#f5a524', '#30a46c', '#0a84ff', '#ffffff', '#15171c']
+const TOOLS = ['Arrow', 'Box', 'Text', 'Blur'].map((name) => [name.toLowerCase(), name, name.toLowerCase()])
+const COLORS = [['Red', '#e5484d'], ['Orange', '#f5a524'], ['Green', '#30a46c'], ['Blue', '#0a84ff'], ['White', '#ffffff'], ['Black', '#15171c']]
 
 function drawShape(ctx, s, base, unit) {
   ctx.save()
@@ -50,7 +51,7 @@ export default function ImageEditor({ item, onBack, onSaved, loadItems, fail, to
   const canvas = useRef(null)
   const [image, setImage] = useState(null)
   const [tool, setTool] = useState('arrow')
-  const [color, setColor] = useState(COLORS[0])
+  const [color, setColor] = useState(COLORS[0][1])
   const [shapes, setShapes] = useState([])
   const [draft, setDraft] = useState(null)
   const [typing, setTyping] = useState(null)
@@ -58,12 +59,15 @@ export default function ImageEditor({ item, onBack, onSaved, loadItems, fail, to
   const unit = image ? Math.max(1, image.width / 1200) : 1
 
   useEffect(() => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => setImage(img)
-    img.onerror = () => fail('This image could not be opened.')
-    img.src = `app://media/item/${item.id}`
+    let live = true
+    // Unpacked away from the interface: for a 5K picture that takes several frames.
+    fetch(`app://media/item/${item.id}`).then((r) => r.blob()).then(createImageBitmap).then(
+      (picture) => (live ? setImage(picture) : picture.close()),
+      () => live && fail('This image could not be opened.'),
+    )
+    return () => (live = false)
   }, [item.id, fail])
+  useEffect(() => () => image?.close(), [image])
 
   const paint = useCallback(() => {
     if (!image || !canvas.current) return
@@ -144,26 +148,11 @@ export default function ImageEditor({ item, onBack, onSaved, loadItems, fail, to
 
   return (
     <div className="editor">
-      <header>
-        <button className="icon" onClick={onBack} aria-label="Back to library"><Icon name="back" /></button>
-        <h1 title={item.path}>{item.name}</h1>
-        <button className="btn small" onClick={() => api.invoke('library:reveal', item.id).catch(fail)}>Show in folder</button>
-        <button className="btn small" disabled={busy || !image} onClick={copy}>Copy</button>
-        <button className="btn small primary" disabled={busy || !shapes.length} onClick={save}>Save copy</button>
-      </header>
-      <div className="toolbar">
-        <div className="tabs" role="radiogroup" aria-label="Tool">
-          {TOOLS.map(([id, label]) => (
-            <button key={id} role="radio" aria-checked={tool === id} onClick={() => setTool(id)}><Icon name={id} /> {label}</button>
-          ))}
-        </div>
-        {tool !== 'blur' && (
-          <div className="colors" role="radiogroup" aria-label="Color">
-            {COLORS.map((c) => <button key={c} role="radio" aria-checked={c === color} aria-label={c} style={{ background: c }} onClick={() => setColor(c)} />)}
-          </div>
-        )}
-        <button className="icon" disabled={!shapes.length} onClick={() => setShapes(shapes.slice(0, -1))} title="Undo" aria-label="Undo"><Icon name="undo" /></button>
-      </div>
+      <Header title={item.name} onBack={onBack}>
+        <button className="icon" onClick={() => api.invoke('library:reveal', item.id).catch(fail)} title="Show in folder" aria-label="Show in folder"><Icon name="folder" /></button>
+        <button className="btn" disabled={busy || !image} onClick={copy}>Copy</button>
+        <button className="btn primary" disabled={busy || !shapes.length} onClick={save}>Save copy</button>
+      </Header>
       <div className="stage">
         {image && (
           <div className="canvas-wrap">
@@ -180,6 +169,13 @@ export default function ImageEditor({ item, onBack, onSaved, loadItems, fail, to
             )}
           </div>
         )}
+      </div>
+      <div className="toolbar">
+        <Tabs label="Tool" options={TOOLS} value={tool} onChange={setTool} />
+        <div className={`colors ${tool === 'blur' ? 'off' : ''}`} role="radiogroup" aria-label="Color" inert={tool === 'blur'}>
+          {COLORS.map(([name, c]) => <button key={c} role="radio" aria-checked={c === color} aria-label={name} title={name} style={{ '--color': c }} onClick={() => setColor(c)} />)}
+        </div>
+        <button className="btn undo" disabled={!shapes.length} onClick={() => setShapes(shapes.slice(0, -1))}><Icon name="undo" size={18} />Undo</button>
       </div>
     </div>
   )

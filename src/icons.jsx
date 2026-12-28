@@ -1,31 +1,50 @@
+// Drawn on a 20 px grid with one line width, so they stay sharp at the size they are used.
 const paths = {
-  screen: 'M3 4.5h14v9H3zM7 16.5h6M10 13.5v3',
-  window: 'M3 4h14v12H3zM3 7.5h14M5.2 5.8h.01M7 5.8h.01',
-  area: 'M3 6V3h3M14 3h3v3M17 14v3h-3M6 17H3v-3M9 3h2M9 17h2M3 9v2M17 9v2',
-  mic: 'M10 2.8a2.2 2.2 0 0 0-2.2 2.2v5a2.2 2.2 0 0 0 4.4 0V5A2.2 2.2 0 0 0 10 2.8zM5 9.5a5 5 0 0 0 10 0M10 14.5v3',
-  speaker: 'M3 7.8v4.4h3L10 16V4L6 7.8zM12.8 7.3a4 4 0 0 1 0 5.4M15 5a7 7 0 0 1 0 10',
-  camera: 'M2.5 5.5h10v9h-10zM12.5 9l5-2.7v7.4l-5-2.7z',
-  image: 'M3 4h14v12H3zM3 13l4-4 3.5 3.5L13 10l4 4M13 7.2h.01',
-  video: 'M3 4h14v12H3zM8.3 7.3v5.4l4.5-2.7z',
-  library: 'M3 3.5h6v6H3zM11 3.5h6v6h-6zM3 11.5h6v5H3zM11 11.5h6v5h-6z',
-  settings: 'M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4',
-  folder: 'M2.5 5h5l1.5 2h8.5v8.5h-15z',
-  copy: 'M7 7h9.5v9.5H7zM13 7V3.5H3.5V13H7',
-  trash: 'M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l.8 11h8.4l.8-11M8.5 8.5v5M11.5 8.5v5',
-  edit: 'M4 16l.8-3.3L13.5 4l2.5 2.5-8.7 8.7z',
-  play: 'M6 4v12l10-6z',
-  pause: 'M6 4h2.5v12H6zM11.5 4H14v12h-2.5z',
-  back: 'M12 4l-6 6 6 6',
+  // the menu
+  video: 'M4.25 5.25h6.5a1.75 1.75 0 0 1 1.75 1.75v6a1.75 1.75 0 0 1-1.75 1.75h-6.5A1.75 1.75 0 0 1 2.5 13V7a1.75 1.75 0 0 1 1.75-1.75zM12.5 9l3.9-2.35a.72.72 0 0 1 1.1.62v5.46a.72.72 0 0 1-1.1.62L12.5 11',
+  image: 'M4.25 6h1.7l1.2-1.75h5.7L14.05 6h1.7a1.75 1.75 0 0 1 1.75 1.75V14a1.75 1.75 0 0 1-1.75 1.75H4.25A1.75 1.75 0 0 1 2.5 14V7.75A1.75 1.75 0 0 1 4.25 6zM10 8a2.75 2.75 0 1 1 0 5.5A2.75 2.75 0 0 1 10 8z',
+  mic: 'M10 2.5a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 5 0V5A2.5 2.5 0 0 0 10 2.5zM4.75 9.25a5.25 5.25 0 0 0 10.5 0M10 14.5v3',
+  library: 'M4.25 3.25H7a1 1 0 0 1 1 1V7a1 1 0 0 1-1 1H4.25a1 1 0 0 1-1-1V4.25a1 1 0 0 1 1-1zM13 3.25h2.75a1 1 0 0 1 1 1V7a1 1 0 0 1-1 1H13a1 1 0 0 1-1-1V4.25a1 1 0 0 1 1-1zM4.25 12H7a1 1 0 0 1 1 1v2.75a1 1 0 0 1-1 1H4.25a1 1 0 0 1-1-1V13a1 1 0 0 1 1-1zM13 12h2.75a1 1 0 0 1 1 1v2.75a1 1 0 0 1-1 1H13a1 1 0 0 1-1-1V13a1 1 0 0 1 1-1z',
+  settings: 'M3 6.5h6.5M13.5 6.5H17M3 13.5h3.5M10.5 13.5H17M11.5 4.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8.5 11.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
+  moon: 'M16.5 11.8A7 7 0 1 1 8.2 3.5a5.6 5.6 0 0 0 8.3 8.3z',
+  // what to capture
+  screen: 'M4.25 3.75h11.5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H4.25a1.5 1.5 0 0 1-1.5-1.5V5.25a1.5 1.5 0 0 1 1.5-1.5zM10 13.5v3M7 16.5h6',
+  window: 'M4.25 3.75h11.5a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H4.25a1.5 1.5 0 0 1-1.5-1.5v-9.5a1.5 1.5 0 0 1 1.5-1.5zM2.75 7.5h14.5',
+  area: 'M3 6.25V4.5A1.5 1.5 0 0 1 4.5 3h1.75M13.75 3h1.75A1.5 1.5 0 0 1 17 4.5v1.75M17 13.75v1.75a1.5 1.5 0 0 1-1.5 1.5h-1.75M6.25 17H4.5A1.5 1.5 0 0 1 3 15.5v-1.75M9 3h2M9 17h2M3 9v2M17 9v2',
+  // sources and options
+  speaker: 'M2.75 7.75v4.5h2.9l4.1 3.25v-11l-4.1 3.25zM12.75 7.4a3.75 3.75 0 0 1 0 5.2M15.2 5a7.25 7.25 0 0 1 0 10',
+  webcam: 'M10 2.75a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM10 6.25a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6.25 17.25h7.5M10 13.75v3.5',
+  copy: 'M8.75 7h6a1.75 1.75 0 0 1 1.75 1.75v6a1.75 1.75 0 0 1-1.75 1.75h-6A1.75 1.75 0 0 1 7 14.75v-6A1.75 1.75 0 0 1 8.75 7zM4.75 13A1.25 1.25 0 0 1 3.5 11.75v-6.5A1.75 1.75 0 0 1 5.25 3.5h6.5A1.25 1.25 0 0 1 13 4.75',
+  file: 'M6 2.75h5l4.5 4.5v8.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V4.25A1.5 1.5 0 0 1 6 2.75zM11 2.75v4.5h4.5',
+  folder: 'M2.75 6a1.5 1.5 0 0 1 1.5-1.5h2.9l1.8 2h6.8a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H4.25a1.5 1.5 0 0 1-1.5-1.5z',
+  shield: 'M10 2.75l5.75 2v4.5c0 3.6-2.35 6.5-5.75 8-3.4-1.5-5.75-4.4-5.75-8v-4.5zM10 7v3.25M10 13h.01',
+  // actions
+  trash: 'M3.75 5.5h12.5M7.75 5.5V4a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v1.5M5.25 5.5l.65 10a1.5 1.5 0 0 0 1.5 1.5h5.2a1.5 1.5 0 0 0 1.5-1.5l.65-10M8.5 9v4.5M11.5 9v4.5',
+  play: 'M7 4.6v10.8a.6.6 0 0 0 .92.5l8.2-5.4a.6.6 0 0 0 0-1L7.92 4.1A.6.6 0 0 0 7 4.6z',
+  pause: 'M7 4.5v11M13 4.5v11',
+  back: 'M12 4.5L6.5 10l5.5 5.5',
   undo: 'M7 4L3.5 7.5 7 11M3.5 7.5h8a4.5 4.5 0 0 1 0 9H8',
-  arrow: 'M4 16L16 4M8.5 4H16v7.5',
-  box: 'M4 5h12v10H4z',
-  text: 'M4 6V4h12v2M10 4v12M7.5 16h5',
-  blur: 'M3 3h4.7v4.7H3zM12.3 3H17v4.7h-4.7zM7.7 7.7h4.6v4.6H7.7zM3 12.3h4.7V17H3zM12.3 12.3H17V17h-4.7z',
+  // drawing tools
+  arrow: 'M4.5 15.5l11-11M8.5 4.5h7v7',
+  box: 'M5 4.5h10A1.5 1.5 0 0 1 16.5 6v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 14V6A1.5 1.5 0 0 1 5 4.5z',
+  text: 'M4.5 6V4.5h11V6M10 4.5v11M8 15.5h4',
+  blur: 'M3.5 3.5h4.3v4.3H3.5zM12.2 3.5h4.3v4.3h-4.3zM7.8 7.8h4.4v4.4H7.8zM3.5 12.2h4.3v4.3H3.5zM12.2 12.2h4.3v4.3h-4.3z',
 }
-export function Icon({ name, size = 18 }) {
+
+export function Icon({ name, size = 20, solid }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 20 20" fill={solid ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={paths[name]} />
+    </svg>
+  )
+}
+
+/** The app mark: viewfinder corners around a record dot. */
+export function Logo({ size = 24 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="4" className="logo-dot" />
     </svg>
   )
 }

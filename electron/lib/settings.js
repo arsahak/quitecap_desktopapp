@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export const DEFAULTS = {
+  theme: 'light',
   folders: { video: null, image: null, audio: null }, // null = Downloads/QuiteCapture
   askEveryTime: false,
   imageFormat: 'png',
@@ -24,6 +25,7 @@ export const DEFAULTS = {
 }
 
 const CHOICES = {
+  theme: ['light', 'dark'],
   imageFormat: ['png', 'jpg'],
   fps: [30, 60],
   countdown: [0, 3, 5, 10],

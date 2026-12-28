@@ -8,6 +8,11 @@ const root = path.join(import.meta.dirname, '..', '..')
 
 /** A microphone with a steady 440 Hz tone and a camera whose left half is magenta and right half cyan. */
 function fakeDevices() {
+  navigator.mediaDevices.enumerateDevices = async () => [
+    { kind: 'audioinput', deviceId: 'mic-1', label: 'MacBook Pro Microphone' },
+    { kind: 'audioinput', deviceId: 'mic-2', label: 'USB Audio Device' },
+    { kind: 'videoinput', deviceId: 'cam-1', label: 'FaceTime HD Camera' },
+  ]
   navigator.mediaDevices.getUserMedia = async ({ audio, video }) => {
     const tracks = []
     if (audio) {
@@ -47,6 +52,7 @@ export async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-e
   const app = await _electron.launch({
     executablePath: electronPath,
     args: [root],
+    colorScheme: null, // otherwise Playwright forces the light theme on every page
     env: { ...process.env, SR_TEST_DIR: dir },
   })
   if (devices) await app.context().addInitScript(fakeDevices)
@@ -62,7 +68,7 @@ export async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-e
   const errors = []
   main.on('pageerror', (e) => errors.push(e))
   main.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  await main.getByRole('tab', { name: 'Video' }).waitFor()
+  await main.getByRole('button', { name: 'Video', exact: true }).waitFor()
   /** The area overlay, deaf to the real mouse so that moving it cannot disturb a test. */
   const overlay = async () => {
     const win = await page('overlay')
@@ -72,6 +78,8 @@ export async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-e
     })
     return win
   }
+  /** Opens a page from the menu. */
+  const open = (name) => main.getByRole('button', { name, exact: true }).click()
   const invoke = (channel, ...args) => main.evaluate(([c, a]) => window.api.invoke(c, ...a), [channel, args])
   const saved = (d = path.join(dir, 'Downloads', 'QuiteCapture')) => (fs.existsSync(d) ? fs.readdirSync(d).map((f) => path.join(d, f)) : [])
   const until = async (fn, ms = 20000, what = 'condition') => {
@@ -84,6 +92,6 @@ export async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-e
     }
   }
   const state = async (name, ms) => until(async () => (await invoke('app:state')).state === name, ms, `state ${name}`)
-  return { app, dir, main, page, overlay, invoke, saved, until, state, errors }
+  return { app, dir, main, page, overlay, open, invoke, saved, until, state, errors }
 }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

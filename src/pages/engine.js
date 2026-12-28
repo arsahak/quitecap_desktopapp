@@ -19,12 +19,36 @@ function cropFor(crop, frame) {
   return { x, y, width: Math.max(2, even(Math.min(crop.width * sx, w - x))), height: Math.max(2, even(Math.min(crop.height * sy, h - y))) }
 }
 
+const withTimeout = (promise, ms, text) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(text)), ms))])
+
+/**
+ * The first picture of a capture can get lost while it starts, and a screen that stands still sends no
+ * other. A source sends its picture again to everything that begins to listen, so this keeps beginning,
+ * until the returned function is called.
+ */
+function keepAsking(track) {
+  const listener = document.createElement('video')
+  listener.muted = true
+  const timer = setInterval(() => {
+    listener.srcObject = new MediaStream([track])
+    listener.play().catch(() => {})
+  }, 400)
+  return () => {
+    clearInterval(timer)
+    listener.srcObject = null
+  }
+}
+
 async function grab({ crop, format }) {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: true })
+  const [track] = stream.getVideoTracks()
+  const enough = keepAsking(track)
   try {
-    const reader = new MediaStreamTrackProcessor({ track: stream.getVideoTracks()[0] }).readable.getReader()
+    const reader = new MediaStreamTrackProcessor({ track }).readable.getReader()
     // The first frame can predate the stream settling at full size, so use the second if it comes quickly.
-    let { value: frame } = await reader.read()
+    let { value: frame } = await withTimeout(reader.read(), 8000, 'The screen did not send a picture')
+    enough()
     if (!frame) throw new Error('The screen could not be captured')
     const next = await Promise.race([reader.read(), new Promise((r) => setTimeout(r, 300, null))])
     if (next?.value) {
@@ -50,12 +74,36 @@ async function grab({ crop, format }) {
     })
     return { base64: url.slice(url.indexOf(',') + 1), width: r.width, height: r.height }
   } finally {
+    enough()
     stopStream(stream)
   }
 }
 
 /**
- * Crops frames without re-drawing them, and repeats the last frame while the
+ * Reads a frame's picture and returns a function that makes new frames of it.
+ * The recorder goes by the moment a frame was captured, which copies of a frame
+ * share, so sending one again would not make the video any longer.
+ */
+async function pictureOf(source) {
+  const frame = source.clone() // the source may be closed while this is still reading it
+  try {
+    const { width, height } = frame.visibleRect
+    if (!frame.format) {
+      const canvas = new OffscreenCanvas(width, height)
+      canvas.getContext('2d').drawImage(frame, 0, 0)
+      return (timestamp) => new VideoFrame(canvas, { timestamp })
+    }
+    const data = new Uint8Array(frame.allocationSize())
+    const { format, colorSpace } = frame
+    const layout = await frame.copyTo(data)
+    return (timestamp) => new VideoFrame(data, { format, codedWidth: width, codedHeight: height, colorSpace, layout, timestamp })
+  } finally {
+    frame.close()
+  }
+}
+
+/**
+ * Crops frames without re-drawing them, and repeats the last picture while the
  * screen is still: capture only delivers frames when something changes, which
  * would otherwise leave gaps and shorten the video.
  */
@@ -65,23 +113,33 @@ function framePump(track, crop) {
   const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 3 }).readable.getReader()
   const pump = { track: generator, size: null, sizeChanged: false, first: null }
   let last = null
+  let still = null // makes new frames of the picture in last; read only when it has to be repeated
   let lastAt = 0
   let stopped = false
+  const enough = keepAsking(track)
 
-  const emit = () => {
-    if (!last || stopped || writer.desiredSize <= 0) return
-    const now = performance.now()
-    lastAt = now
-    writer.write(new VideoFrame(last, { timestamp: Math.round(now * 1000) })).catch(() => {})
+  const send = (make) => {
+    if (stopped || writer.desiredSize <= 0) return
+    lastAt = performance.now()
+    writer.write(make(Math.round(lastAt * 1000))).catch(() => {})
   }
-  pump.emit = emit
-  const timer = setInterval(() => performance.now() - lastAt > 200 && emit(), 100)
+  pump.repeat = async () => {
+    const from = last
+    if (!from || stopped) return
+    if (!still) {
+      const picture = await pictureOf(from)
+      if (last === from) still = picture // otherwise something newer has arrived, and was sent already
+    }
+    if (still) send(still)
+  }
+  const timer = setInterval(() => performance.now() - lastAt > 200 && pump.repeat().catch(() => {}), 100)
 
   pump.first = new Promise((resolve, reject) => {
     ;(async () => {
       while (!stopped) {
         const { value: frame, done } = await reader.read()
         if (done) break
+        if (!last) enough()
         const rect = cropFor(crop, frame)
         if (pump.size && (pump.size.width !== rect.width || pump.size.height !== rect.height)) pump.sizeChanged = true
         pump.size ??= { width: rect.width, height: rect.height }
@@ -89,7 +147,8 @@ function framePump(track, crop) {
         frame.close()
         last?.close()
         last = fresh
-        emit()
+        still = null
+        send((timestamp) => new VideoFrame(fresh, { timestamp }))
         resolve()
       }
       reject(new Error('The screen stopped sending video'))
@@ -97,18 +156,16 @@ function framePump(track, crop) {
   })
   pump.stop = () => {
     stopped = true
+    enough()
     clearInterval(timer)
     reader.cancel().catch(() => {})
     writer.close().catch(() => {})
     generator.stop()
     last?.close()
-    last = null
+    last = still = null
   }
   return pump
 }
-
-const withTimeout = (promise, ms, text) =>
-  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(text)), ms))])
 
 async function prepare(cfg) {
   abort()
@@ -195,13 +252,13 @@ function createRecorder(s, projectId, name, track) {
   return recorder
 }
 
-function begin({ projectId }) {
+async function begin({ projectId }) {
   const s = session
   if (!s) throw new Error('Nothing is prepared')
   s.recorders = Object.entries(s.tracks).map(([name, track]) => createRecorder(s, projectId, name, track))
   if (!s.recorders.length) throw new Error('Nothing to record')
   for (const r of s.recorders) r.start(1000)
-  s.pump?.emit()
+  await s.pump?.repeat()
 }
 
 const each = (state, method) => session?.recorders.forEach((r) => r.state === state && r[method]())
@@ -209,15 +266,15 @@ const each = (state, method) => session?.recorders.forEach((r) => r.state === st
 function pause() {
   each('recording', 'pause')
 }
-function resume() {
+async function resume() {
   each('paused', 'resume')
-  session?.pump?.emit()
+  await session?.pump?.repeat()
 }
 
 async function stop() {
   const s = session
   if (!s) return { sizeChanged: true }
-  s.pump?.emit()
+  await s.pump?.repeat()
   await new Promise((r) => setTimeout(r, 60))
   const done = s.recorders.map((r) => (r.state === 'inactive' && !r.finished ? null : r.finished))
   for (const r of s.recorders) if (r.state !== 'inactive') r.stop()

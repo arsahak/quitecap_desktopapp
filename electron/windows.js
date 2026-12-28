@@ -1,4 +1,4 @@
-import { BrowserWindow, screen, shell } from 'electron'
+import { BrowserWindow, nativeTheme, screen, shell } from 'electron'
 import path from 'node:path'
 import { barPositionOutside } from './lib/geometry.js'
 
@@ -53,14 +53,18 @@ function createFloating(options) {
   return win
 }
 
+/** Same as --frame in styles.css, so the window does not flash while loading or resizing. */
+export const windowColor = () => (nativeTheme.shouldUseDarkColors ? '#101114' : '#f3f5f9')
+
 export function createMainWindow() {
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize
   const win = create({
-    width: 960,
-    height: 660,
-    minWidth: 760,
-    minHeight: 540,
+    width: Math.min(1060, width),
+    height: Math.min(720, height),
+    minWidth: 640,
+    minHeight: 480,
     title: 'QuiteCapture',
-    backgroundColor: '#15171c',
+    backgroundColor: windowColor(),
     ...(isMac ? { titleBarStyle: 'hiddenInset' } : { autoHideMenuBar: true }),
   })
   win.loadURL(pageUrl('index'))
@@ -115,9 +119,12 @@ export function overlayResult(sender, rect) {
   if (win) finishOverlay?.(rect ? { displayId: win.displayId, rect } : null)
 }
 
-/** Shows 3-2-1 in the middle of a display. Resolves true when done, false if the user pressed Escape. */
-export async function countdown(display, seconds) {
-  if (!seconds) return true
+/**
+ * Shows 3-2-1 in the middle of a display. done resolves to true at the end, or to
+ * false if the user pressed Escape or close() was called.
+ */
+export function countdown(display, seconds) {
+  if (!seconds) return { done: Promise.resolve(true), close() {} }
   const size = 220
   const { x, y, width, height } = display.bounds
   const win = createFloating({
@@ -126,20 +133,22 @@ export async function countdown(display, seconds) {
     x: Math.round(x + (width - size) / 2),
     y: Math.round(y + (height - size) / 2),
   })
-  return new Promise((resolve) => {
-    let timer
-    const done = (ok) => {
-      clearTimeout(timer)
-      if (!win.isDestroyed()) win.destroy()
-      resolve(ok)
-    }
-    win.webContents.on('before-input-event', (_e, input) => input.key === 'Escape' && done(false))
-    win.webContents.once('did-finish-load', () => {
-      win.show()
-      timer = setTimeout(() => done(true), seconds * 1000)
-    })
-    win.loadURL(pageUrl('countdown', { seconds }))
+  let timer
+  let resolve
+  const done = new Promise((r) => (resolve = r))
+  const end = (ok) => {
+    clearTimeout(timer)
+    if (!win.isDestroyed()) win.destroy()
+    resolve(ok)
+  }
+  win.webContents.on('before-input-event', (_e, input) => input.key === 'Escape' && end(false))
+  win.webContents.once('did-finish-load', () => {
+    if (win.isDestroyed()) return
+    win.show()
+    timer = setTimeout(() => end(true), seconds * 1000)
   })
+  win.loadURL(pageUrl('countdown', { seconds })).catch(() => {}) // closed before it finished loading
+  return { done, close: () => end(false) }
 }
 
 export const BAR_SIZE = { width: 268, height: 52 }

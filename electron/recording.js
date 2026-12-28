@@ -43,12 +43,13 @@ export class ProjectStore {
       return 0
     }
   }
+  /** Recordings that were cut off, or that did not make it into a file yet. */
   unfinished() {
     return fs
       .readdirSync(this.dir)
       .filter((id) => /^[0-9a-f-]{36}$/.test(id))
       .map((id) => this.read(id))
-      .filter((p) => p && p.status !== 'ready')
+      .filter((p) => p && (p.status !== 'ready' || p.unsaved))
   }
 
   async append(id, track, data) {
@@ -89,11 +90,16 @@ export class ProjectStore {
       const info = await probe(this.ffmpeg, raw)
       if (!info.video && !info.audio) continue
       const name = `${track}.${info.video?.codec === 'h264' ? 'mp4' : 'webm'}`
-      await runFfmpeg(this.ffmpeg, ['-i', raw, '-map', '0', '-c', 'copy', path.join(dir, name)])
+      // The recorder writes frames in the order they are shown. ffmpeg would try to find that out by
+      // itself, and give a recording of only a few frames no length at all.
+      const times = info.video ? ['-bsf:v', 'setts=ts=PTS'] : []
+      await runFfmpeg(this.ffmpeg, ['-i', raw, '-map', '0', '-c', 'copy', ...times, path.join(dir, name)])
       const done = await probe(this.ffmpeg, path.join(dir, name))
       project.files[track] = name
       if (track === 'screen') project.video = done.video
       project.durations = { ...project.durations, [track]: done.duration }
+      // The original goes only when the project knows its new file, so if the next track fails, nothing is lost.
+      this.write(project)
       fs.rmSync(raw)
     }
     const d = project.durations ?? {}
@@ -109,6 +115,7 @@ export class ProjectStore {
       webcam: { visible: Boolean(project.files.webcam), ...project.webcam },
     }
     project.status = 'ready'
+    project.unsaved = true
     return this.write(project)
   }
 

@@ -68,8 +68,38 @@ test('pausing leaves the paused time out and keeps sound in step', async () => {
   assert.ok(info.duration > 4 && info.duration < 5.4, `duration ${info.duration}`)
   const flashes = rises(brightness(item.path, 100, 'iw*0.08:ih*0.08:iw*0.44:ih*0.45'), 128).map((i) => i * 10)
   const beeps = rises(loudness(item.path, 10, `${band(1000)},${band(1000)}`), 0.06).map((i) => i * 10)
-  const last = flashes.at(-1)
+  const last = flashes.filter((f) => f < info.duration * 1000 - 300).at(-1) // the file can end before the sound of a later one
   const off = Math.min(...beeps.map((b) => Math.abs(b - last)))
   console.log('after pause, ms:', off)
   assert.ok(off <= 150, `after the pause sound is ${off} ms off (${flashes} / ${beeps})`)
+})
+
+test('a screen that stands still is recorded in full, up to its still ending', async () => {
+  await t.invoke('settings:set', { webcam: false, mic: false, systemAudio: false })
+  const screen = (fn, arg) => t.app.evaluate(async ({ BrowserWindow }, [src, arg]) => {
+    const win = BrowserWindow.getAllWindows().find((w) => /pattern|still/.test(w.webContents.getURL()))
+    await new Function('win', 'arg', `return (${src})(win, arg)`)(win, arg)
+  }, [fn.toString(), arg])
+  const record = async (during) => {
+    await t.invoke('rec:start', { mode: 'screen' })
+    const start = Date.now()
+    await during()
+    const waited = (Date.now() - start) / 1000
+    await t.invoke('rec:stop')
+    const { path: file } = (await t.invoke('library:list'))[0]
+    const { duration } = await probe(ffmpeg, file)
+    assert.ok(Math.abs(duration - waited) < 0.4, `waited ${waited} s, file has ${duration} s`)
+    return file
+  }
+  await screen((win) => win.loadURL('data:text/html,<title>still</title><body style="background:red">'))
+  await record(() => sleep(3000))
+  await record(() => sleep(700))
+  const file = await record(async () => {
+    await sleep(1000)
+    await screen((win) => win.webContents.executeJavaScript('document.body.style.background = "blue"'))
+    await sleep(2500)
+  })
+  assert.ok(near(pixelAt(file, 0.5, 0.5, 0.5), [255, 0, 0]), 'before the only change')
+  assert.ok(near(pixelAt(file, 2.8, 0.5, 0.5), [0, 0, 255]), 'after it')
+  assert.deepEqual(t.errors, [])
 })

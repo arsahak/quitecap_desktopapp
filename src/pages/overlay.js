@@ -7,10 +7,11 @@ const EDGES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const MIN = 16
 
 document.body.innerHTML = `
+  <div id="across"></div><div id="down"></div>
   <div id="hint">Drag to choose an area<small>Enter for the full screen · Esc to cancel</small></div>
   <div id="box"></div><div id="size" hidden></div>
   <div id="actions"><button class="primary">Record</button><button>Cancel</button></div>`
-const [hint, box, label, actions] = ['hint', 'box', 'size', 'actions'].map((id) => document.getElementById(id))
+const [hint, box, label, actions, across, down] = ['hint', 'box', 'size', 'actions', 'across', 'down'].map((id) => document.getElementById(id))
 
 let rect = null
 let drag = null
@@ -19,21 +20,20 @@ const full = () => ({ x: 0, y: 0, width: innerWidth, height: innerHeight })
 const clamp = (v, min, max) => Math.min(Math.max(v, min), max)
 
 function draw(done) {
-  hint.hidden = true
   hint.style.display = 'none'
   document.body.classList.add('selecting')
   Object.assign(box.style, { display: 'block', left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` })
   label.hidden = false
   label.textContent = `${Math.round(rect.width * scale)} × ${Math.round(rect.height * scale)}`
-  const above = rect.y >= 34
+  const above = rect.y >= 44
   label.style.left = `${clamp(rect.x, 4, innerWidth - label.offsetWidth - 4)}px`
-  label.style.top = `${above ? rect.y - 32 : rect.y + 6}px`
+  label.style.top = `${above ? rect.y - 40 : rect.y + 12}px`
   if (!adjustable) return
   actions.style.display = done ? 'flex' : 'none'
   if (done) {
-    const below = rect.y + rect.height + 10
+    const below = rect.y + rect.height + 16
     actions.style.left = `${clamp(rect.x + rect.width - actions.offsetWidth, 4, innerWidth - actions.offsetWidth - 4)}px`
-    actions.style.top = `${below + actions.offsetHeight < innerHeight ? below : rect.y + rect.height - actions.offsetHeight - 10}px`
+    actions.style.top = `${below + actions.offsetHeight < innerHeight ? below : rect.y + rect.height - actions.offsetHeight - 16}px`
   }
   if (done && !box.children.length) {
     box.classList.add('adjustable')
@@ -76,7 +76,14 @@ function follow(e) {
   draw(false)
 }
 
-addEventListener('pointermove', (e) => drag && follow(e))
+addEventListener('pointermove', (e) => {
+  if (drag) follow(e)
+  // Two lines through the pointer help to line up the first corner.
+  document.body.classList.toggle('aiming', !drag && !rect)
+  across.style.transform = `translateY(${e.clientY}px)`
+  down.style.transform = `translateX(${e.clientX}px)`
+})
+document.addEventListener('pointerleave', () => document.body.classList.remove('aiming'))
 
 addEventListener('pointerup', (e) => {
   if (!drag) return

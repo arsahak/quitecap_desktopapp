@@ -22,7 +22,7 @@ export function parseRange(header, size) {
   return start <= end && start < size ? { start, end } : 'invalid'
 }
 
-function serve(file, request) {
+function serve(file, request, cache = 'no-cache') {
   let size
   try {
     size = fs.statSync(file).size
@@ -33,7 +33,7 @@ function serve(file, request) {
     'Content-Type': TYPES[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream',
     'Accept-Ranges': 'bytes',
     'Access-Control-Allow-Origin': '*',
-    'Cache-Control': 'no-cache',
+    'Cache-Control': cache,
   }
   const range = parseRange(request.headers.get('range'), size)
   if (range === 'invalid') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
@@ -44,9 +44,12 @@ function serve(file, request) {
   return new Response(body, { status: range ? 206 : 200, headers })
 }
 
-/** app://ui/* serves the built interface; app://media/* serves only files the library knows. */
+/**
+ * app://ui/* serves the built interface; app://media/* serves only files the library knows.
+ * resolveMedia returns { file, cache? }, or null.
+ */
 export function handleScheme(uiDir, resolveMedia) {
-  protocol.handle('app', (request) => {
+  protocol.handle('app', async (request) => {
     const url = new URL(request.url)
     const parts = decodeURIComponent(url.pathname).split('/').filter(Boolean)
     if (url.host === 'ui') {
@@ -54,7 +57,7 @@ export function handleScheme(uiDir, resolveMedia) {
       if (!file.startsWith(uiDir + path.sep)) return new Response('Forbidden', { status: 403 })
       return serve(file, request)
     }
-    const file = url.host === 'media' ? resolveMedia(parts) : null
-    return file ? serve(file, request) : new Response('Not found', { status: 404 })
+    const found = url.host === 'media' ? await resolveMedia(parts) : null
+    return found ? serve(found.file, request, found.cache) : new Response('Not found', { status: 404 })
   })
 }
