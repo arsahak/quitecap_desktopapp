@@ -1,5 +1,5 @@
 # QuiteCapture
 
-QuiteCapture হলো Mac ও Windows-এর একটা ডেস্কটপ অ্যাপ, যা দিয়ে স্ক্রিনশট নেওয়া, স্ক্রিনের ভিডিও করা এবং ভয়েস রেকর্ড করা যায়। ভিডিওর সঙ্গে নিজের ওয়েবকাম, মাইকের কথা ও কম্পিউটারের সাউন্ডও রাখা যায়।
+QuiteCapture is a desktop app for Mac and Windows that takes screenshots, records your screen, and records your voice. Videos can also include your webcam, your microphone, and the sound playing on your computer.
 
-টিউটোরিয়াল, অনলাইন ক্লাস, প্রোডাক্ট ডেমো, মিটিং বা কোনো সমস্যা দেখিয়ে বোঝানোর মতো কাজের জন্য এটা বানানো। সব রেকর্ডিং আপনার কম্পিউটারেই থাকে, কোথাও আপলোড হয় না।
+It is made for tutorials, online classes, product demos, meetings, and showing someone a problem on your screen. All recordings stay on your computer; nothing is uploaded.
