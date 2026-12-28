@@ -82,8 +82,8 @@ Settings থেকে সব শর্টকাট বদলানো যায�
 [Node.js](https://nodejs.org) লাগবে (Node 26 দিয়ে পরীক্ষা করা)।
 
 ```bash
-git clone https://github.com/arsahak/quickcapture_desktopapp.git
-cd quickcapture_desktopapp
+git clone https://github.com/arsahak/quitecapture_desktopapp.git
+cd quitecapture_desktopapp
 npm install
 npm run dev
 ```
