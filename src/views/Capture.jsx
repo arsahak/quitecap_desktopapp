@@ -98,7 +98,7 @@ export default function Capture({ kind, target, setTarget, settings, update, inf
         <Layer on={blocked}>
           <div className="message">
             <Icon name="shield" size={28} />
-            <p><strong>Screen recording is not allowed yet</strong><br />Turn on QuiteCapture in System Settings, then reopen the app.</p>
+            <p><strong>Screen recording is not allowed yet</strong><br />Turn on Quitecap in System Settings, then reopen the app.</p>
             <button className="btn" onClick={async () => { await api.invoke('perms:request', 'screen'); api.invoke('perms:open', 'screen') }}>Open Settings</button>
           </div>
         </Layer>

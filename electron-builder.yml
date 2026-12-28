@@ -1,5 +1,5 @@
-appId: com.quitecapture.desktop
-productName: QuiteCapture
+appId: com.quitecap.desktop
+productName: Quitecap
 directories:
   output: release
   buildResources: build

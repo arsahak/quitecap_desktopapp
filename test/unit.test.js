@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { barPositionOutside, normalizeRect, webcamLayout, webcamPixels, DEFAULT_WEBCAM } from '../electron/lib/geometry.js'
-import { DEFAULTS, mergeSettings, SettingsStore } from '../electron/lib/settings.js'
+import { bringAlong, DEFAULTS, mergeSettings, SettingsStore } from '../electron/lib/settings.js'
 import { APP_FOLDER, defaultName, resolveSaveDir, uniquePath } from '../electron/lib/save-paths.js'
 import { canCopyVideo } from '../electron/lib/ffmpeg.js'
 
@@ -61,6 +61,25 @@ test('settings ignore bad values and survive a corrupt file', () => {
   store.set({ countdown: 10 })
   assert.equal(new SettingsStore(file).get().countdown, 10)
   assert.ok(fs.existsSync(`${file}.broken`))
+})
+
+test('settings and library follow the app to its new name, once, and never replace newer ones', () => {
+  const [from, to] = [tmp(), path.join(tmp(), 'new')]
+  const read = (dir, file) => fs.readFileSync(path.join(dir, file), 'utf8')
+  fs.mkdirSync(path.join(from, 'projects', 'one'), { recursive: true })
+  fs.writeFileSync(path.join(from, 'projects', 'one', 'project.json'), 'recording')
+  fs.writeFileSync(path.join(from, 'library.json'), 'library')
+  fs.writeFileSync(path.join(from, 'settings.json'), 'settings')
+  fs.writeFileSync(path.join(from, 'Cookies'), 'not ours')
+  bringAlong(from, to)
+  assert.deepEqual(fs.readdirSync(to).sort(), ['library.json', 'projects', 'settings.json'])
+  assert.equal(read(to, 'projects/one/project.json'), 'recording')
+  assert.deepEqual(fs.readdirSync(from), ['Cookies'])
+
+  fs.writeFileSync(path.join(from, 'library.json'), 'older')
+  bringAlong(from, to)
+  assert.equal(read(to, 'library.json'), 'library')
+  bringAlong(path.join(from, 'never existed'), to)
 })
 
 test('files go to Downloads by default, to the chosen folder if set, and back if it disappears', () => {

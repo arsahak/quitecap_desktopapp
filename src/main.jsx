@@ -165,7 +165,7 @@ function App() {
   return (
     <div className={`app ${isMac ? 'mac' : ''}`}>
       <nav className="sidebar" aria-label="Main">
-        <p className="brand"><Logo /><span className="label">QuiteCapture</span></p>
+        <p className="brand"><Logo /><span className="label">Quitecap</span></p>
         <div className="menu" style={{ '--i': NAV.findIndex(([id]) => id === place) }}>
           {NAV.map(([id, label, icon]) => (
             <button key={id} disabled={busy} aria-current={place === id ? 'page' : undefined} className={place === id ? 'on' : ''} {...press(() => go(id))}>

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const PREFIX = { video: 'Recording', image: 'Screenshot', audio: 'Voice' }
-export const APP_FOLDER = 'QuiteCapture'
+export const APP_FOLDER = 'Quitecap'
 
 function writable(dir) {
   try {
@@ -14,7 +14,7 @@ function writable(dir) {
   }
 }
 
-/** The user's folder if it is usable, otherwise Downloads/QuiteCapture (created on demand). */
+/** The user's folder if it is usable, otherwise Downloads/Quitecap (created on demand). */
 export function resolveSaveDir(chosen, downloads) {
   if (chosen && writable(chosen)) return { dir: chosen, fellBack: false }
   const dir = path.join(downloads, APP_FOLDER)

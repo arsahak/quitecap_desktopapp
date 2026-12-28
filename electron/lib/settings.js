@@ -1,9 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+/** The app had another name before. Its settings and library move into the new data folder, once. */
+export function bringAlong(from, to) {
+  for (const name of ['projects', 'thumbs', 'library.json', 'settings.json']) {
+    const [old, now] = [path.join(from, name), path.join(to, name)]
+    if (!fs.existsSync(old) || fs.existsSync(now)) continue
+    fs.mkdirSync(to, { recursive: true })
+    fs.renameSync(old, now)
+  }
+}
+
 export const DEFAULTS = {
   theme: 'light',
-  folders: { video: null, image: null, audio: null }, // null = Downloads/QuiteCapture
+  folders: { video: null, image: null, audio: null }, // null = Downloads/Quitecap
   askEveryTime: false,
   imageFormat: 'png',
   copyScreenshot: true,

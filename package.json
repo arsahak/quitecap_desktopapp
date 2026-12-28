@@ -1,6 +1,6 @@
 {
-  "name": "quitecapture",
-  "productName": "QuiteCapture",
+  "name": "quitecap",
+  "productName": "Quitecap",
   "version": "0.1.0",
   "description": "Screenshots, screen, webcam and voice recording for macOS and Windows",
   "private": true,
@@ -26,5 +26,5 @@
     "dist:mac": "node scripts/fetch-ffmpeg.js mac-arm64 mac-x64 && vite build && electron-builder --mac --arm64 --x64",
     "dist:win": "node scripts/fetch-ffmpeg.js win-x64 && vite build && electron-builder --win --x64"
   },
-  "author": "QuiteCapture"
+  "author": "Quitecap"
 }

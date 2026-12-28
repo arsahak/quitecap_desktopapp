@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Engine } from './engine.js'
 import { Library } from './lib/library.js'
-import { DEFAULTS, SettingsStore } from './lib/settings.js'
+import { bringAlong, DEFAULTS, SettingsStore } from './lib/settings.js'
 import { APP_FOLDER, defaultName, resolveSaveDir, uniquePath } from './lib/save-paths.js'
 import { handleScheme, registerScheme } from './media-protocol.js'
 import { cleanEdit, defaultWebcam, ProjectStore, RecordingState } from './recording.js'
@@ -29,6 +29,15 @@ if (test) {
 
 registerScheme()
 if (!app.requestSingleInstanceLock()) app.exit(0)
+
+const [everyone, own] = [app.getPath('appData'), app.getPath('userData')]
+if (path.dirname(own) === everyone) { // not when another data folder was asked for
+  try {
+    bringAlong(path.join(everyone, 'QuiteCapture'), own)
+  } catch (error) {
+    console.error('The data of the earlier version stays where it is', error)
+  }
+}
 
 const ffmpegPath = app.isPackaged
   ? path.join(process.resourcesPath, 'ffmpeg', isMac ? 'ffmpeg' : 'ffmpeg.exe')
@@ -146,7 +155,7 @@ async function ensurePermission(kind, what) {
   showMain()
   const { response } = await messageBox({
     type: 'warning',
-    message: `QuiteCapture needs permission to ${what}`,
+    message: `Quitecap needs permission to ${what}`,
     detail:
       'Turn it on in System Settings > Privacy & Security.' +
       (kind === 'screen' ? ' macOS may ask you to reopen the app afterwards.' : ''),
@@ -346,7 +355,7 @@ async function startRecording(options) {
 
 const PROBLEMS = {
   systemAudio: isMac
-    ? 'System sound is blocked. Allow QuiteCapture under Privacy & Security > Screen & System Audio Recording. It needs macOS 14.2 or newer.'
+    ? 'System sound is blocked. Allow Quitecap under Privacy & Security > Screen & System Audio Recording. It needs macOS 14.2 or newer.'
     : 'System sound could not be captured.',
   microphone: 'The microphone could not be opened. Check that it is connected and allowed.',
   camera: 'The camera could not be opened. Check that it is connected, allowed and not used by another app.',
@@ -540,7 +549,7 @@ function updateTray() {
       item('Screenshot of screen', 'shotScreen'),
       item('Screenshot of area…', 'shotArea'),
       { type: 'separator' },
-      { label: 'Open QuiteCapture', click: showMain },
+      { label: 'Open Quitecap', click: showMain },
       { label: 'Quit', click: () => app.quit() },
     ]),
   )
@@ -548,7 +557,7 @@ function updateTray() {
   const tick = () => {
     const text = `${state === 'paused' ? 'Paused ' : ''}${formatTime(recording.elapsed())}`
     if (isMac) tray.setTitle(active ? ` ${text}` : '', { fontType: 'monospacedDigit' })
-    tray.setToolTip(active ? `Recording ${text}` : 'QuiteCapture')
+    tray.setToolTip(active ? `Recording ${text}` : 'Quitecap')
   }
   tick()
   if (state === 'recording') trayTimer = setInterval(tick, 1000)

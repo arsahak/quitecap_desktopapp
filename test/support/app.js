@@ -81,7 +81,7 @@ export async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-e
   /** Opens a page from the menu. */
   const open = (name) => main.getByRole('button', { name, exact: true }).click()
   const invoke = (channel, ...args) => main.evaluate(([c, a]) => window.api.invoke(c, ...a), [channel, args])
-  const saved = (d = path.join(dir, 'Downloads', 'QuiteCapture')) => (fs.existsSync(d) ? fs.readdirSync(d).map((f) => path.join(d, f)) : [])
+  const saved = (d = path.join(dir, 'Downloads', 'Quitecap')) => (fs.existsSync(d) ? fs.readdirSync(d).map((f) => path.join(d, f)) : [])
   const until = async (fn, ms = 20000, what = 'condition') => {
     const end = Date.now() + ms
     for (;;) {

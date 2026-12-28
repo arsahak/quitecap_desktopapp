@@ -63,7 +63,7 @@ export function createMainWindow() {
     height: Math.min(720, height),
     minWidth: 640,
     minHeight: 480,
-    title: 'QuiteCapture',
+    title: 'Quitecap',
     backgroundColor: windowColor(),
     ...(isMac ? { titleBarStyle: 'hiddenInset' } : { autoHideMenuBar: true }),
   })
