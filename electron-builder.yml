@@ -10,6 +10,10 @@ files:
 extraResources:
   - from: vendor/ffmpeg/${os}-${arch}
     to: ffmpeg
+# Where the installed app looks for newer versions; see README.md.
+publish:
+  provider: generic
+  url: https://quitecap.quitesolution.com/assets
 mac:
   category: public.app-category.video
   icon: build/icon.png

@@ -46,14 +46,14 @@ function fakeDevices() {
 }
 
 /** Starts the real app with its own data folder, a test pattern instead of the screen, and fake devices. */
-export async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-e2e-')), devices = true } = {}) {
+export async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-e2e-')), devices = true, env = {} } = {}) {
   fs.mkdirSync(path.join(dir, 'Downloads'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'userData'), { recursive: true })
   const app = await _electron.launch({
     executablePath: electronPath,
     args: [root],
     colorScheme: null, // otherwise Playwright forces the light theme on every page
-    env: { ...process.env, SR_TEST_DIR: dir },
+    env: { ...process.env, SR_TEST_DIR: dir, ...env },
   })
   if (devices) await app.context().addInitScript(fakeDevices)
   const page = async (name) => {

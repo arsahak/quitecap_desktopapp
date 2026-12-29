@@ -62,7 +62,24 @@ function Group({ title, children }) {
 
 const PERMISSION = { granted: ['ok', 'Allowed'], 'not-determined': ['', 'Asked the first time'] }
 
-export default function Settings({ settings, update, info, fail }) {
+/** Looking for a newer version right now. What it finds also shows in the menu. */
+function Updates({ newer, fail }) {
+  const [look, setLook] = useState(null)
+  const check = async () => {
+    setLook('Looking for a new version…')
+    setLook(await api.invoke('update:check').then((found) => (found ? null : 'You have the newest version'), (error) => void fail(error)))
+  }
+  const found = newer.state !== 'none'
+  return (
+    <Group title="Updates">
+      <Row label="New versions" hint={found ? `Version ${newer.version} is available` : look ?? 'Quitecap looks for them when you open it'}>
+        {!found && <button className="btn" onClick={check}>Check now</button>}
+      </Row>
+    </Group>
+  )
+}
+
+export default function Settings({ settings, update, info, newer, fail }) {
   const perms = usePermissions()
   const pick = (key, options, parse = String) => (
     <select aria-label={key} value={settings[key]} onChange={(e) => update({ [key]: parse(e.target.value) })}>
@@ -120,6 +137,8 @@ export default function Settings({ settings, update, info, fail }) {
             })}
           </Group>
         )}
+
+        <Updates newer={newer} fail={fail} />
       </div>
     </>
   )

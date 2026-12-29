@@ -7,6 +7,7 @@ import { Icon } from './icons.jsx'
 import { elapsedOf, formatTime } from './lib-time.js'
 import { Logo, Mark } from './logo.jsx'
 import { press, useLinger } from './parts.jsx'
+import { UpdateCard, useUpdate } from './update.jsx'
 import Capture from './views/Capture.jsx'
 import Library from './views/Library.jsx'
 import Settings from './views/Settings.jsx'
@@ -95,6 +96,7 @@ function App() {
   const shownToast = useLinger(toast, 200)
   const fail = useCallback((error) => setToast({ type: 'error', text: errorText(error) }), [])
   const [settings, save] = useSettings(fail)
+  const newer = useUpdate()
 
   const loadItems = useCallback(async () => {
     const list = await api.invoke('library:list')
@@ -148,7 +150,7 @@ function App() {
     change.ready.catch(() => {}) // skipped, for example by switching back quickly
   }
   const dark = theme === 'dark'
-  const common = { settings, update, info, fail, toast: setToast }
+  const common = { settings, update, info, newer, fail, toast: setToast }
   const recording = state.state === 'recording' || state.state === 'paused'
   const saving = state.state === 'saving'
   const busy = recording || saving
@@ -177,6 +179,7 @@ function App() {
             </button>
           ))}
         </div>
+        <UpdateCard update={newer} busy={state.state !== 'idle' ? 'recording' : editing ? 'editing' : null} fail={fail} />
         <div className="account">
           {ACCOUNTS && (
             <button className="signin" disabled={busy} onClick={() => setToast({ type: 'ok', text: 'Sign in is not available yet. Everything works without an account.' })}>

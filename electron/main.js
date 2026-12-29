@@ -13,6 +13,7 @@ import { APP_FOLDER, defaultName, resolveSaveDir, uniquePath } from './lib/save-
 import { handleScheme, registerScheme } from './media-protocol.js'
 import { cleanEdit, defaultWebcam, ProjectStore, RecordingState } from './recording.js'
 import { Thumbs } from './lib/thumbs.js'
+import { Updates } from './updates.js'
 import { listScreens, listWindows, openPermissionSettings, permissions, requestPermission, screenSource } from './sources.js'
 import * as windows from './windows.js'
 
@@ -59,6 +60,7 @@ let bubble = null
 let shortcutErrors = []
 let quitting = false
 let capturing = false // a screenshot is being taken
+let updates = null
 
 // ---------- talking to the windows ----------
 
@@ -79,6 +81,7 @@ function showMain() {
     main.show()
     main.focus()
   }
+  updates?.check()
   return main
 }
 
@@ -648,6 +651,14 @@ function registerIpc() {
     if (engine.isSender(event.sender)) stopRecording(reason === 'error' ? 'error' : 'source-ended')
   })
 
+  handle('update:get', () => updates?.data ?? { state: 'none' })
+  handle('update:check', () => updates?.check(true) ?? false)
+  handle('update:start', () => updates?.start())
+  handle('update:install', () => {
+    if (recording.data.state !== 'idle' || capturing) throw new Error('Stop the recording first.')
+    updates?.install()
+  })
+
   handle('library:list', () => library.list(projects.dir))
   handle('library:open', async (_e, id) => {
     const error = await shell.openPath(itemOrThrow(id).path)
@@ -711,6 +722,16 @@ function registerIpc() {
 }
 
 // ---------- startup ----------
+
+/** After the window is up, because nobody has to wait for this. */
+async function lookForUpdates() {
+  const source = test ? (await import('../test/support/updater.js')).source() : { updater: (await import('electron-updater')).default.autoUpdater, manual: isMac }
+  if (!source) return
+  updates = new Updates({ ...source, page: 'https://quitecap.quitesolution.com/#download', open: (page) => shell.openExternal(page) })
+  updates.on('change', (data) => send('update', data))
+  updates.check()
+  setInterval(() => updates.check(), 6 * 3_600_000) // for windows that stay open for days
+}
 
 function setupSession() {
   const ses = session.defaultSession
@@ -789,5 +810,6 @@ app.whenReady().then(async () => {
   createTray()
   for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(change, () => send('screens', listScreens()))
   showMain()
+  lookForUpdates().catch((error) => console.error('Updates are not available', error))
   await recoverUnfinished()
 })

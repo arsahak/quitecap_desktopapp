@@ -64,6 +64,13 @@ h2 { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
 .account { margin-top: auto; display: grid; justify-items: start; gap: 2px; -webkit-app-region: no-drag; }
 .account button:enabled:hover { background: var(--tint); color: var(--tint-text); }
 .account button { padding-right: 15px; } /* as much as the icon leaves free on the left */
+.update { margin-top: auto; padding: 13px; border-radius: 14px; display: grid; gap: 11px; background: var(--lift); box-shadow: var(--edge); animation: rise 0.4s var(--out); -webkit-app-region: no-drag; }
+.update + .account { margin-top: 10px; }
+.update .about { margin: 0; display: grid; gap: 2px; line-height: 1.35; }
+.update .about b { font-weight: 600; }
+.update .about span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.update .progress { width: auto; }
+@keyframes rise { from { opacity: 0; translate: 0 8px; } }
 .theme svg { animation: turn 0.42s var(--out); }
 @keyframes turn { from { opacity: 0; rotate: -80deg; scale: 0.6; } }
 
@@ -350,6 +357,9 @@ input[role='switch']::after { transition: translate 0.28s var(--out); }
   .sidebar { padding-inline: 14px; }
   .menu button, .account button, .brand { padding: 0; justify-content: center; }
   .account { justify-items: stretch; }
+  .update { padding: 0; background: none; box-shadow: none; }
+  .update .about { display: none; }
+  .update .btn { position: relative; width: 100%; padding: 0; }
   .mac .sidebar { padding-top: 46px; }
   .brand .logo { display: none; }
   .brand .mark { display: block; }
