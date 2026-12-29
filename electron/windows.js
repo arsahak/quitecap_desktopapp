@@ -1,10 +1,11 @@
-import { BrowserWindow, nativeTheme, screen, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 import path from 'node:path'
 import { barPositionOutside } from './lib/geometry.js'
 
 const isMac = process.platform === 'darwin'
 const preload = path.join(import.meta.dirname, 'preload.cjs')
-export const DEV_URL = process.env.SR_DEV_URL || null
+// Only while developing: an installed app shows nothing but its own pages.
+export const DEV_URL = (!app.isPackaged && process.env.SR_DEV_URL) || null
 
 export function pageUrl(page, query = {}) {
   const qs = new URLSearchParams(query).toString()

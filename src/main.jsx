@@ -3,8 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { api, errorText, isMac, useEvent } from './api.js'
-import { Icon, Logo } from './icons.jsx'
+import { Icon } from './icons.jsx'
 import { elapsedOf, formatTime } from './lib-time.js'
+import { Logo, Mark } from './logo.jsx'
 import { press, useLinger } from './parts.jsx'
 import Capture from './views/Capture.jsx'
 import Library from './views/Library.jsx'
@@ -20,6 +21,8 @@ const NAV = [
   ['library', 'Library', 'library'],
   ['settings', 'Settings', 'settings'],
 ]
+// The first version has no accounts. `true` brings the Sign in button back, which so far only says that it is not available yet.
+const ACCOUNTS = false
 const isCapture = (view) => ['video', 'image', 'audio'].includes(view)
 
 function RecordingStatus({ state }) {
@@ -166,7 +169,7 @@ function App() {
   return (
     <div className={`app ${isMac ? 'mac' : ''}`}>
       <nav className="sidebar" aria-label="Main">
-        <p className="brand"><Logo /><span className="label">Quitecap</span></p>
+        <p className="brand"><Logo /><Mark /></p>
         <div className="menu" style={{ '--i': NAV.findIndex(([id]) => id === place) }}>
           {NAV.map(([id, label, icon]) => (
             <button key={id} disabled={busy} aria-current={place === id ? 'page' : undefined} className={place === id ? 'on' : ''} {...press(() => go(id))}>
@@ -175,9 +178,11 @@ function App() {
           ))}
         </div>
         <div className="account">
-          <button className="signin" disabled={busy} onClick={() => setToast({ type: 'ok', text: 'Sign in is not available yet. Everything works without an account.' })}>
-            <Icon name="user" /><span className="label">Sign in</span>
-          </button>
+          {ACCOUNTS && (
+            <button className="signin" disabled={busy} onClick={() => setToast({ type: 'ok', text: 'Sign in is not available yet. Everything works without an account.' })}>
+              <Icon name="user" /><span className="label">Sign in</span>
+            </button>
+          )}
           <button className="theme" onClick={() => setTheme(dark ? 'light' : 'dark')}>
             <Icon key={theme} name={dark ? 'sun' : 'moon'} /><span className="label">{dark ? 'Light mode' : 'Dark mode'}</span>
           </button>

@@ -82,7 +82,7 @@ describe('safety', { concurrency: 2 }, () => {
     }
   })
 
-  test('starts in light mode, and the theme chosen with the icon is remembered', async () => {
+  test('starts in light mode, and the theme chosen in the menu is remembered', async () => {
     const look = (t) => t.main.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color].join(' '))
     const light = 'rgb(243, 245, 249) rgb(27, 31, 42)'
     const dark = 'rgb(16, 17, 20) rgb(240, 241, 244)'
@@ -105,17 +105,23 @@ describe('safety', { concurrency: 2 }, () => {
       assert.equal(await look(second), dark)
       await second.main.getByRole('button', { name: 'Light mode' }).click()
       await second.until(async () => (await look(second)) === light, 3000, 'light colours')
-      await second.main.getByRole('button', { name: 'Dark mode' }).waitFor()
-      const signIn = second.main.getByRole('button', { name: 'Sign in' })
-      const colors = () => signIn.evaluate((e) => [e, e.querySelector('svg'), e.querySelector('.label')].map((part) => getComputedStyle(part).color))
+      const theme = second.main.getByRole('button', { name: 'Dark mode' })
+      const name = await theme.locator('.label').evaluate((e) => [getComputedStyle(e).opacity, e.getBoundingClientRect().right < document.querySelector('.sidebar').getBoundingClientRect().right])
+      assert.deepEqual(name, ['1', true], 'the name stands next to the icon, inside the menu')
+      const colors = () => theme.evaluate((e) => [e, e.querySelector('svg'), e.querySelector('.label')].map((part) => getComputedStyle(part).color))
+      await second.main.mouse.move(500, 5) // it still rests on the button after the click
+      await sleep(400)
       const [resting] = await colors()
-      await signIn.hover()
-      await sleep(300)
-      const [button, icon, text] = await colors()
-      assert.notEqual(button, resting, 'the button answers the mouse')
+      // The real mouse may take the hover away again, so it is tried until it has answered.
+      const [button, icon, text] = await second.until(async () => {
+        await second.main.mouse.move(500, 5)
+        await theme.hover()
+        await sleep(300)
+        const now = await colors()
+        return now[0] !== resting && now
+      }, 5000, 'the button to answer the mouse')
       assert.deepEqual([icon, text], [button, button], 'icon and text get their colour together')
-      await signIn.click()
-      await second.main.getByRole('status').getByText('works without an account').waitFor()
+      assert.equal(await second.main.getByText('Sign in').count(), 0, 'the first version has no accounts')
       assert.deepEqual([...first.errors, ...second.errors], [])
     } finally {
       await second.app.close()
@@ -146,7 +152,7 @@ describe('safety', { concurrency: 2 }, () => {
         assert.equal(await t.main.evaluate(() => document.querySelector('.sidebar').offsetWidth), menu)
         const squeezed = await t.main.evaluate(() => [...document.querySelectorAll('.sidebar button')].filter((e) => e.offsetHeight !== 38 || e.getBoundingClientRect().bottom > innerHeight).map((e) => e.textContent))
         assert.deepEqual(squeezed, [], `the menu at ${width} × ${height}`)
-        const lines = await t.main.evaluate((icons) => [...new Set([...document.querySelectorAll(icons)].map((e) => e.getBoundingClientRect().x))], menu === 72 ? '.sidebar button svg' : '.menu svg, .signin svg')
+        const lines = await t.main.evaluate((icons) => [...new Set([...document.querySelectorAll(icons)].map((e) => e.getBoundingClientRect().x))], '.sidebar button svg')
         assert.equal(lines.length, 1, `the icons stand in one line at ${width} × ${height}: ${lines}`)
         for (const view of ['Video', 'Screenshot', 'Voice', 'Settings', 'Library', 'editor']) {
           if (view === 'editor') await t.main.locator('.items .open').first().click()

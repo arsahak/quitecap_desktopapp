@@ -2,25 +2,28 @@
 import { app, BrowserWindow } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import { ring, tail } from '../src/logo-shapes.js'
 
 const root = path.join(import.meta.dirname, '..')
+// The Q, as wide as `w` in the middle of a square of `s`, with these colours for its ring and its tail.
+const Q = (s, w, colors) => `
+  ctx.translate(${(s - w) / 2}, ${(s - (w * 615) / 728) / 2}); ctx.scale(${w / 728}, ${w / 728}); ctx.translate(-50, -69)
+  for (const [d, line, stops] of ${JSON.stringify([[ring, [150, 620, 640, 180], colors.ring], [tail, [400, 400, 700, 690], colors.tail]])}) {
+    const g = ctx.createLinearGradient(...line); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c))
+    ctx.fillStyle = g; ctx.fill(new Path2D(d)) }`
 const APP = (s) => `
-  const g = ctx.createLinearGradient(0, 0, 0, ${s}); g.addColorStop(0, '#2b303b'); g.addColorStop(1, '#14161b')
-  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(${s * 0.09}, ${s * 0.09}, ${s * 0.82}, ${s * 0.82}, ${s * 0.185}); ctx.fill()
-  ctx.strokeStyle = '#f2f3f5'; ctx.lineWidth = ${s * 0.035}; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
-  for (const [cx, cy, dx, dy] of [[.27,.27,1,1],[.73,.27,-1,1],[.27,.73,1,-1],[.73,.73,-1,-1]]) {
-    ctx.beginPath(); ctx.moveTo((cx + dx * .1) * ${s}, cy * ${s}); ctx.lineTo(cx * ${s}, cy * ${s}); ctx.lineTo(cx * ${s}, (cy + dy * .1) * ${s}); ctx.stroke() }
-  ctx.fillStyle = '#e5484d'; ctx.beginPath(); ctx.arc(${s / 2}, ${s / 2}, ${s * 0.135}, 0, 7); ctx.fill()`
-const TRAY = (s, color, dot) => `
-  ctx.strokeStyle = '${color}'; ctx.lineWidth = ${s * 0.09}
-  ctx.beginPath(); ctx.arc(${s / 2}, ${s / 2}, ${s * 0.38}, 0, 7); ctx.stroke()
-  ctx.fillStyle = '${dot}'; ctx.beginPath(); ctx.arc(${s / 2}, ${s / 2}, ${s * 0.19}, 0, 7); ctx.fill()`
+  const ground = ctx.createLinearGradient(0, ${s * 0.09}, 0, ${s * 0.91}); ground.addColorStop(0, '#ffffff'); ground.addColorStop(1, '#e8effd')
+  ctx.fillStyle = ground; ctx.beginPath(); ctx.roundRect(${s * 0.09}, ${s * 0.09}, ${s * 0.82}, ${s * 0.82}, ${s * 0.185}); ctx.fill()
+  ${Q(s, s * 0.58, { ring: ['#4a80f5', '#2f60e2', '#1d45bd'], tail: ['#2a58d6', '#4a80f5'] })}`
+// macOS paints its own colour over this one; on Windows the blue has to stand out from a light and from a dark taskbar.
+const MENU_BAR = (s) => Q(s, s * 0.94, { ring: ['#000', '#000'], tail: ['#000', '#000'] })
+const TRAY = (s) => Q(s, s, { ring: ['#5c8df8', '#3f74f0'], tail: ['#3f74f0', '#5c8df8'] })
 const jobs = [
   ['build/icon.png', 1024, APP(1024)],
-  ['electron/assets/trayTemplate.png', 18, TRAY(18, '#000', '#000')],
-  ['electron/assets/trayTemplate@2x.png', 36, TRAY(36, '#000', '#000')],
-  ['electron/assets/tray.png', 16, TRAY(16, '#fff', '#e5484d')],
-  ['electron/assets/tray@2x.png', 32, TRAY(32, '#fff', '#e5484d')],
+  ['electron/assets/trayTemplate.png', 18, MENU_BAR(18)],
+  ['electron/assets/trayTemplate@2x.png', 36, MENU_BAR(36)],
+  ['electron/assets/tray.png', 16, TRAY(16)],
+  ['electron/assets/tray@2x.png', 32, TRAY(32)],
 ]
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false })

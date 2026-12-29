@@ -776,6 +776,7 @@ recording.on('change', (data) => {
 
 app.whenReady().then(async () => {
   settings.set({ webcam: false }) // never switch the camera on by itself at launch
+  if (isMac && !app.isPackaged) app.dock.setIcon(path.join(root, 'build', 'icon.png')) // an installed app has it by itself
   engine.onGone = () => stopRecording('error')
   applyTheme()
   setupSession()
